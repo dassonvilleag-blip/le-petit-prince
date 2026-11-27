@@ -7,7 +7,7 @@
 // derrière, on peut décider à ce moment-là si celle de derrière la double ou
 // reste coincée, et les courbes ne se croisent jamais par erreur.
 
-import { ECURIE_PAR_ID, PILOTE_PAR_ID, POINTS, ecurieDuPilote, type GrandPrix } from "./data.ts";
+import { ECURIE_PAR_ID, PILOTE_PAR_ID, POINTS, type GrandPrix } from "./data.ts";
 
 export type Gomme = "S" | "M" | "H" | "I" | "W";
 export type Mode = "attaque" | "normal" | "gestion";
@@ -40,6 +40,37 @@ export function perfParDefaut(): Perf {
   const p: Perf = {};
   for (const e of ECURIE_PAR_ID.values()) p[e.id] = { voiture: e.voiture, fiabilite: e.fiabilite };
   return p;
+}
+
+// Attributs d'un pilote utiles en course (0-100) et bonus au tour (secondes,
+// négatif = plus rapide : moral, ingénieur de course).
+export interface AttrCourse {
+  qualif: number;
+  rythme: number;
+  depassement: number;
+  defense: number;
+  pneus: number;
+  pluie: number;
+  departs: number;
+  regularite: number;
+  bonus: number;
+}
+export function attrsParDefaut(id: string): AttrCourse {
+  const p = PILOTE_PAR_ID.get(id)!;
+  const t = p.talent;
+  return { qualif: t, rythme: t, depassement: t, defense: t, pneus: t, pluie: t, departs: t, regularite: p.regularite, bonus: 0 };
+}
+
+export interface OptionsCourse {
+  perf?: Perf;
+  pilotes?: Record<string, AttrCourse>;
+  equipeDe?: Record<string, string>; // pilote → écurie
+  stand?: Record<string, { base: number; ratage: number }>; // par écurie
+}
+function equipesParDefaut(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const e of ECURIE_PAR_ID.values()) for (const p of e.pilotes) out[p] = e.id;
+  return out;
 }
 
 export function creerRng(graine: number): Rng {
@@ -110,6 +141,8 @@ export interface Course {
   evenements: Evenement[];
   record: { pilote: string; temps: number } | null;
   perf: Perf;
+  attrs: Record<string, AttrCourse>;
+  stand: Record<string, { base: number; ratage: number }>;
 }
 
 const code = (id: string): string => PILOTE_PAR_ID.get(id)?.code ?? id;
@@ -133,12 +166,12 @@ export function tirerMeteo(gp: GrandPrix, rng: Rng): number[] {
   return m;
 }
 
-export function prevision(meteo: number[], tours: number): string {
+export function prevision(meteo: number[], tours: number, bruit = 3): string {
   const debut = meteo.findIndex((w, i) => i >= 1 && i <= tours && w > 0);
   if (debut < 0) return "☀️ Temps sec toute la course";
   const forte = meteo.some((w) => w === 2);
   if (debut <= 1) return forte ? "🌧️ Départ sous une forte pluie" : "🌦️ Départ sous la pluie";
-  const approx = Math.max(2, debut + Math.round((Math.random() - 0.5) * 6));
+  const approx = Math.max(2, debut + Math.round((Math.random() - 0.5) * 2 * bruit));
   return `${forte ? "🌧️ Grosse averse" : "🌦️ Averse"} attendue vers le tour ${approx}`;
 }
 
@@ -149,17 +182,18 @@ export interface Chrono {
   temps: number;
 }
 
-export function qualifier(gp: GrandPrix, rng: Rng, mouille: boolean, perf: Perf = perfParDefaut()): Chrono[] {
+export function qualifier(gp: GrandPrix, rng: Rng, mouille: boolean, opts: OptionsCourse = {}): Chrono[] {
+  const perf = opts.perf ?? perfParDefaut();
+  const equipeDe = opts.equipeDe ?? equipesParDefaut();
   const res: Chrono[] = [];
-  for (const e of ECURIE_PAR_ID.values()) {
-    for (const id of e.pilotes) {
-      const p = PILOTE_PAR_ID.get(id)!;
-      let t = gp.tempsTour * 0.93 + (95 - perf[e.id].voiture) * 0.06 + (95 - p.talent) * 0.035;
-      t += gauss(rng) * (0.05 + (100 - p.regularite) * 0.004) * (mouille ? 2.5 : 1);
-      if (mouille) t += 9;
-      if (rng() < 0.02 + (100 - p.regularite) * 0.002) t += 0.6 + rng(); // petite faute
-      res.push({ pilote: id, temps: t });
-    }
+  for (const [id, ecurie] of Object.entries(equipeDe)) {
+    const p = opts.pilotes?.[id] ?? attrsParDefaut(id);
+    const vitesse = mouille ? p.qualif * 0.4 + p.pluie * 0.6 : p.qualif;
+    let t = gp.tempsTour * 0.93 + (95 - perf[ecurie].voiture) * 0.06 + (95 - vitesse) * 0.035 + p.bonus;
+    t += gauss(rng) * (0.05 + (100 - p.regularite) * 0.004) * (mouille ? 2.5 : 1);
+    if (mouille) t += 9;
+    if (rng() < 0.02 + (100 - p.regularite) * 0.002) t += 0.6 + rng(); // petite faute
+    res.push({ pilote: id, temps: t });
   }
   return res.sort((a, b) => a.temps - b.temps);
 }
@@ -173,8 +207,10 @@ export function creerCourse(
   gommesJoueur: Record<string, Gomme>,
   meteo: number[],
   graine: number,
-  perf: Perf = perfParDefaut(),
+  opts: OptionsCourse = {},
 ): Course {
+  const perf = opts.perf ?? perfParDefaut();
+  const equipeDe = opts.equipeDe ?? equipesParDefaut();
   const rng = creerRng(graine);
   const c: Course = {
     gp,
@@ -189,6 +225,8 @@ export function creerCourse(
     evenements: [],
     record: null,
     perf,
+    attrs: Object.fromEntries(grille.map((id) => [id, opts.pilotes?.[id] ?? attrsParDefaut(id)])),
+    stand: opts.stand ?? {},
   };
   const w = meteo[1] ?? 0;
   grille.forEach((id, i) => {
@@ -204,7 +242,7 @@ export function creerCourse(
     const debut = i * 0.3;
     c.voitures.push({
       pilote: id,
-      ecurie: ecurieDuPilote(id).id,
+      ecurie: equipeDe[id],
       joueur,
       auto: false,
       grille: i,
@@ -257,20 +295,21 @@ function calculerTour(c: Course, v: Voiture, depart: number): void {
   const gp = c.gp;
   const rng = c.rng;
   const e = ECURIE_PAR_ID.get(v.ecurie)!;
-  const p = PILOTE_PAR_ID.get(v.pilote)!;
+  const p = c.attrs[v.pilote];
   const n = v.tour + 1; // tour qui commence
   const w = c.meteo[n] ?? 0;
   const g = GOMMES[v.gomme];
   const premier = v.tour === 0;
 
-  let t = gp.tempsTour + (95 - c.perf[e.id].voiture) * 0.06 + (95 - p.talent) * 0.03 + g.rythme;
+  const vitesse = w > 0 ? p.rythme * 0.4 + p.pluie * 0.6 : p.rythme;
+  let t = gp.tempsTour + (95 - c.perf[e.id].voiture) * 0.06 + (95 - vitesse) * 0.03 + g.rythme + p.bonus;
   t += 1.6 * v.usure + Math.max(0, v.usure - 0.75) * 12;
   t += 2.5 * (1 - v.tour / gp.tours); // carburant
   t += PENALITE_METEO[v.gomme][w] + LENTEUR_PLUIE[w];
   if (v.mode === "attaque") t -= 0.35;
   if (v.mode === "gestion") t += 0.45;
   t += gauss(rng) * (0.1 + (100 - p.regularite) * 0.006) * (w > 0 ? 1.8 : 1);
-  if (premier) t += 2 + gauss(rng) * 0.5;
+  if (premier) t += 2 + (75 - p.departs) * 0.02 + gauss(rng) * 0.5;
 
   // petites fautes, accidents, pannes
   const risque = (1 + (100 - p.regularite) / 25) * (v.mode === "attaque" ? 1.8 : 1) * (1 + w * 1.5) * (premier ? 4 : 1);
@@ -292,7 +331,7 @@ function calculerTour(c: Course, v: Voiture, depart: number): void {
   v.rythme = t;
 
   // usure du tour
-  let mUsure = v.mode === "attaque" ? 1.35 : v.mode === "gestion" ? 0.7 : 1;
+  let mUsure = (v.mode === "attaque" ? 1.35 : v.mode === "gestion" ? 0.7 : 1) * (1 + (75 - p.pneus) / 150);
   if (v.gomme === "I" && w === 0) mUsure *= 2.5;
   if (v.gomme === "W" && w < 2) mUsure *= 2;
   if (v.bloque) mUsure *= 1.1;
@@ -302,8 +341,9 @@ function calculerTour(c: Course, v: Voiture, depart: number): void {
   // arrêt au stand (fait en passant la ligne, le temps perdu compte sur ce tour)
   let stand = 0;
   if (v.auStand) {
-    let immobile = 2 + rng() * 0.9;
-    if (rng() < 0.05) {
+    const equipe = c.stand[v.ecurie] ?? { base: 2, ratage: 0.05 };
+    let immobile = equipe.base + rng() * 0.9;
+    if (rng() < equipe.ratage) {
       immobile += 3 + rng() * 6;
       evt(c, `😬 Arrêt raté pour ${code(v.pilote)} : ${immobile.toFixed(1)} s à l'arrêt`, "stand", v.joueur);
     }
@@ -345,6 +385,7 @@ function interaction(c: Course, v: Voiture, devant: Voiture, fin: number, premie
     let p = c.gp.depassement * (0.15 + delta * 0.8);
     if (v.mode === "attaque") p += 0.08;
     if (devant.mode === "attaque") p -= 0.05;
+    p += (c.attrs[v.pilote].depassement - c.attrs[devant.pilote].defense) / 200;
     if (premier) p += 0.2;
     reussi = c.rng() < Math.min(0.85, Math.max(0.01, p));
   }

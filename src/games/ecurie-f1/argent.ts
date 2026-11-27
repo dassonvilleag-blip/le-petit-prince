@@ -1,7 +1,8 @@
 // Écurie F1 — l'argent : rentrées et dépenses mensuelles, plafond budgétaire,
 // sponsors (contrats, objectifs, satisfaction, offres).
 
-import { CALENDRIER, ECONOMIE, MARQUES, PLAFOND, PRIMES, SALAIRES, ECURIE_PAR_ID } from "./data.ts";
+import { CALENDRIER, ECONOMIE, MARQUES, PLAFOND, PRIMES } from "./data.ts";
+import { COUT_ACADEMIE, salairePilotes, salairesStaff } from "./equipe.ts";
 import type { Carriere, ContratSponsor } from "./state.ts";
 import { ajouterJours, choisir, ecrire, entre, hasard, m$, poster } from "./outils.ts";
 
@@ -46,7 +47,7 @@ export function sponsorsInitiaux(c: Carriere, rang: number): void {
 // ——— Flux mensuels ———
 
 export function masseSalarialePilotes(c: Carriere): number {
-  return ECURIE_PAR_ID.get(c.ecurie)!.pilotes.reduce((s, p) => s + (SALAIRES[p] ?? 3), 0);
+  return salairePilotes(c);
 }
 
 export function finDeMois(c: Carriere, mois: string): void {
@@ -54,6 +55,8 @@ export function finDeMois(c: Carriere, mois: string): void {
   for (const s of c.sponsors) ecrire(c, `Sponsor ${s.nom}`, s.valeur / 12, "Sponsors", false);
   ecrire(c, "Primes de la FOM", PRIMES[c.rangPrecedent - 1] / 12, "Primes FOM", false);
   ecrire(c, "Salaires des pilotes", -masseSalarialePilotes(c) / 12, "Salaires pilotes", false);
+  ecrire(c, "Salaires du staff clé", -salairesStaff(c) / 12, "Salaires staff", true);
+  if (c.academie.length) ecrire(c, "Académie de jeunes pilotes", (-c.academie.length * COUT_ACADEMIE) / 12, "Académie", false);
   const solde = c.tresorerie - avant;
   poster(
     c,
@@ -64,7 +67,7 @@ export function finDeMois(c: Carriere, mois: string): void {
 }
 
 export function semaineArgent(c: Carriere, f: number, rang: number): void {
-  ecrire(c, "Salaires du personnel", -ECONOMIE[c.ecurie].masseSalariale * f, "Salaires staff", true);
+  ecrire(c, "Salaires du personnel", -(ECONOMIE[c.ecurie].masseSalariale - 0.25) * f, "Salaires staff", true);
 
   if (!c.alertePlafond && c.depensesPlafond > PLAFOND * 0.9) {
     c.alertePlafond = true;

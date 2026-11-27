@@ -1277,3 +1277,159 @@ tr.coupe td {
     gap: 6px;
   }
 }
+
+/* ——— Écurie : pilotes, staff, mercato, académie ——— */
+.note20 {
+  display: inline-block;
+  min-width: 2.6em;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--c) 22%, transparent);
+  color: var(--c);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.fiche-pilote header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.fiche-pilote .num {
+  font-size: 2rem;
+  font-weight: 900;
+  font-style: italic;
+  color: var(--eq);
+}
+.fiche-pilote small {
+  display: block;
+  color: var(--doux);
+}
+.ligne-moral {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px;
+}
+.statuts {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0 10px;
+}
+.statuts button {
+  flex: 1;
+  padding: 7px;
+  border-radius: 8px;
+  border: 1px solid var(--ligne);
+  background: var(--panneau2);
+  font-size: 0.85rem;
+}
+.statuts button.actif {
+  background: var(--eq);
+  border-color: var(--eq);
+  color: #111;
+  font-weight: 700;
+}
+.attrs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+}
+.attrs li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 3px 0;
+  border-bottom: 1px dashed var(--ligne);
+  font-size: 0.88rem;
+}
+.liste-staff,
+.candidats,
+.liste-jeunes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.st-ligne {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--ligne);
+}
+.st-ligne small {
+  display: block;
+  color: var(--doux);
+  font-size: 0.78rem;
+}
+.candidats {
+  margin: 6px 0 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--panneau2);
+}
+.candidats li,
+.liste-jeunes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--ligne);
+}
+.candidats button,
+.liste-jeunes button {
+  padding: 6px 12px;
+  border-radius: 8px;
+}
+.offre {
+  border-color: var(--eq);
+}
+.champ {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 8px 0;
+}
+.champ > span {
+  min-width: 9em;
+  color: var(--doux);
+  font-size: 0.85rem;
+}
+.champ input[type="number"] {
+  width: 7em;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--ligne);
+  background: var(--panneau2);
+  color: var(--texte);
+  font: inherit;
+}
+.champ label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.btn-dev:disabled {
+  opacity: 0.4;
+}
+@media (max-width: 560px) {
+  .attrs {
+    grid-template-columns: 1fr;
+  }
+  .st-ligne {
+    grid-template-columns: 1fr auto;
+  }
+  .st-ligne > :nth-child(2) {
+    grid-column: 1;
+  }
+  .menu button {
+    font-size: 0.62rem;
+  }
+}
