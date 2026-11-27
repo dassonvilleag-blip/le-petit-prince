@@ -74,7 +74,7 @@ test("développer sa voiture fait vraiment la différence", () => {
 
 test("trois saisons de suite : le mercato garde des grilles valides", () => {
   setAlea(creerRng(99));
-  const c = nouvelleCarriere("alpine");
+  const c = nouvelleCarriere("williams"); // patron patient : le test porte sur le mercato, pas sur un renvoi
   for (let s = 0; s < 3; s++) {
     jouerSaison(c, true);
     saisonSuivante(c);
@@ -88,7 +88,7 @@ test("trois saisons de suite : le mercato garde des grilles valides", () => {
     if (!c.licencie) assert.equal(c.directeurs[c.ecurie].nom, c.joueur.nom);
     assert.ok(c.objectifs.length >= 2 && c.objectifs[0].type === "rang");
   }
-  console.log({ annee: c.annee, alpine: c.alignement.alpine, retraites: Object.values(c.pilotes).filter((p) => p.retraite).length });
+  console.log({ annee: c.annee, williams: c.alignement.williams, retraites: Object.values(c.pilotes).filter((p) => p.retraite).length });
 });
 
 test("un team principal renvoyé reçoit des offres et repart ailleurs", () => {

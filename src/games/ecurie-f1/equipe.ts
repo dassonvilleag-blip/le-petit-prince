@@ -20,6 +20,7 @@ import {
 import type { AttrCourse } from "./sim.ts";
 import type { Carriere } from "./state.ts";
 import { STAFF_REEL, type StaffReel } from "./monde.ts";
+import { noteRival } from "./staff.ts";
 import { ajouterJours, choisir, ecrire, entre, hasard, m$, poster } from "./outils.ts";
 
 export type Statut = "n1" | "egal" | "n2";
@@ -126,7 +127,7 @@ function nomStaff(): string {
   return `${choisir(PRENOMS)} ${choisir(NOMS)}`;
 }
 
-function creerStaff(c: Carriere, role: Role, note: number, marche = false, reel?: StaffReel): Staff {
+export function creerStaff(c: Carriere, role: Role, note: number, marche = false, reel?: StaffReel): Staff {
   const r = ROLES.find((x) => x.id === role)!;
   const n = clamp(Math.round(reel?.note ?? note), 4, 20);
   return {
@@ -140,7 +141,7 @@ function creerStaff(c: Carriere, role: Role, note: number, marche = false, reel?
   };
 }
 
-const NOTE_TAILLE = { grande: 16, moyenne: 13, petite: 11 };
+export const NOTE_TAILLE = { grande: 16, moyenne: 13, petite: 11 };
 
 export function staffInitial(c: Carriere): void {
   const base = NOTE_TAILLE[ECONOMIE[c.ecurie].taille];
@@ -216,7 +217,7 @@ export function attrsCourse(c: Carriere, id: string): AttrCourse {
 export function standEquipes(c: Carriere): Record<string, { base: number; ratage: number }> {
   const out: Record<string, { base: number; ratage: number }> = {};
   for (const e of ECURIES) {
-    const n = e.id === c.ecurie ? noteStaff(c, "meca") : NOTE_TAILLE[ECONOMIE[e.id].taille];
+    const n = noteRival(c, e.id, "meca");
     out[e.id] = { base: 2 + (16 - n) * 0.05, ratage: 0.015 + (20 - n) * 0.004 };
   }
   return out;
@@ -300,6 +301,7 @@ function scoreOffre(c: Carriere, o: OffrePilote, rangs: Record<string, number>):
   s += o.statut === "n1" ? 10 : o.statut === "n2" ? (fort ? -12 : -3) : 0;
   s += age < 25 ? (o.annees - 1) * 2 : age > 34 ? (1 - o.annees) * 3 : 0;
   if (!p.contrat.ecurie) s += 12; // sans volant : il saute sur l'occasion
+  s += (noteStaff(c, "sportif") - 12) * 0.8; // un bon directeur sportif négocie mieux
   return s + (hasard() - 0.5) * 12;
 }
 
@@ -399,7 +401,7 @@ export function semainePersonnel(c: Carriere, f: number, rangs: Record<string, n
     repondre(c, o, rangs);
   }
   // les jeunes de l'académie progressent
-  for (const id of c.academie) progresser(c.pilotes[id], f * 0.04);
+  for (const id of c.academie) progresser(c.pilotes[id], f * 0.04 * (0.8 + noteStaff(c, "sportif") / 50));
   // fin de contrat en vue
   if (c.gpIndex >= 14 && !c.alerteContrats) {
     const fins = mesPilotesIds(c).filter((id) => c.pilotes[id].contrat.fin <= c.annee && !c.precontrats.some((x) => x.remplace === id));

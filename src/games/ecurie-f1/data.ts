@@ -307,7 +307,7 @@ for (const p of [...AGENTS_LIBRES, ...JEUNES]) PILOTE_PAR_ID.set(p.id, p);
 
 // ——— Staff ———
 
-export type Role = "dt" | "aero" | "inge1" | "inge2" | "stratege" | "meca";
+export type Role = "dt" | "aero" | "inge1" | "inge2" | "stratege" | "meca" | "sportif" | "commercial";
 export const ROLES: { id: Role; nom: string; effet: string; salaire: number }[] = [
   { id: "dt", nom: "Directeur technique", effet: "multiplie les gains de tous les projets de R&D", salaire: 6 },
   { id: "aero", nom: "Chef aérodynamicien", effet: "gains aéro plus gros, moins de corrélations ratées", salaire: 3 },
@@ -315,6 +315,8 @@ export const ROLES: { id: Role; nom: string; effet: string; salaire: number }[] 
   { id: "inge2", nom: "Ingénieur de course (voiture 2)", effet: "réglages : fait gagner du temps au tour au pilote 2", salaire: 1.2 },
   { id: "stratege", nom: "Chef stratège", effet: "prévisions météo plus fiables, meilleure stratégie en mode auto", salaire: 1.2 },
   { id: "meca", nom: "Chef mécanicien", effet: "arrêts au stand plus rapides et moins ratés", salaire: 1 },
+  { id: "sportif", nom: "Directeur sportif", effet: "négocie les contrats, gère l'académie et le règlement", salaire: 1.5 },
+  { id: "commercial", nom: "Directeur commercial", effet: "contrats de sponsors plus gros, partenaires plus patients", salaire: 1.5 },
 ];
 
 export const PRENOMS = ["Marc", "Julien", "Sophie", "Andrea", "James", "Laura", "Pierre", "Hannah", "Luca", "Tom", "Elena", "Simon", "Clara", "Rob", "Giulia", "Ben", "Nadia", "Paolo", "Kate", "Hugo", "Ines", "Matteo", "Oliver", "Sven"];

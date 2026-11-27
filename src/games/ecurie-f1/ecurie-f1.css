@@ -1612,3 +1612,34 @@ table.paddock tr.moi td {
     text-transform: uppercase;
   }
 }
+
+/* ——— Délégation, préavis ——— */
+.bascule {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--ligne);
+  border-radius: 8px;
+}
+.bascule button {
+  padding: 6px 12px;
+  border: 0;
+  background: var(--panneau);
+  color: var(--doux);
+  font-weight: 700;
+}
+.bascule button.actif {
+  background: var(--eq);
+  color: #fff;
+}
+small.preavis {
+  display: block;
+  color: #7ad7a0;
+}
+.sous-titre {
+  margin: 12px 0 4px;
+  font-size: 0.9rem;
+}
+.sous-titre small {
+  color: var(--doux);
+  font-weight: 400;
+}
