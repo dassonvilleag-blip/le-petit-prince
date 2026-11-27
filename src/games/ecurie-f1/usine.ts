@@ -124,6 +124,17 @@ export function semainesRestantes(c: Carriere, p: Projet): number {
   return Math.max(0, Math.ceil(((1 - p.progression) * AMBITIONS[p.ambition].semaines) / vitesseProjets(c)));
 }
 
+// Plateau de développement : quand notre voiture domine déjà nettement le
+// plateau, les gains de R&D s'essoufflent (les concepts gagnants sont copiés,
+// les derniers dixièmes coûtent cher). N'affecte que les équipes en tête : une
+// voiture dans la moyenne ou derrière garde 100 % de ses gains.
+function plateauDeveloppement(c: Carriere): number {
+  const nous = perfEquipe(c, c.ecurie).voiture;
+  const meilleurRival = Math.max(...ECURIES.filter((e) => e.id !== c.ecurie).map((e) => perfEquipe(c, e.id).voiture));
+  const avance = Math.max(0, nous - meilleurRival);
+  return 1 / (1 + avance * 0.3);
+}
+
 function terminerProjet(c: Carriere, p: Projet): void {
   const A = AMBITIONS[p.ambition];
   const def = PIECES.find((x) => x.id === p.piece)!;
@@ -136,7 +147,7 @@ function terminerProjet(c: Carriere, p: Projet): void {
     texte = `Mauvaise nouvelle : la nouvelle pièce ne donne pas en piste ce que promettait la soufflerie. Corrélation ratée, gain mesuré ${gain >= 0 ? "+" : ""}${gain.toFixed(1)}.`;
   } else {
     const bonusSouff = def.famille === "aero" ? 1 + 0.06 * (c.installations.soufflerie - 3) : 1;
-    gain = entre(A.gain[0], A.gain[1]) * bonusSouff * facteurRD(c, aero);
+    gain = entre(A.gain[0], A.gain[1]) * bonusSouff * facteurRD(c, aero) * plateauDeveloppement(c);
     texte = `La nouvelle pièce est validée. Gain mesuré : +${gain.toFixed(1)} sur la note ${def.nom.toLowerCase()}.${livrerEvolution(c, gain, def.nom.toLowerCase()) || " Elle sera montée sur les deux voitures dès le prochain Grand Prix."}`;
   }
   c.pieces[c.ecurie][p.piece] += gain;
@@ -164,11 +175,16 @@ export function semaineUsine(c: Carriere, f: number, rangs: Record<string, numbe
   partenariatsRivaux(c, f);
 
   // rivaux
+  const meilleure = Math.max(...ECURIES.map((e) => perfEquipe(c, e.id).voiture));
   for (const e of ECURIES) {
     if (e.id === c.ecurie) continue;
     const k = FACTEUR_TAILLE[ECONOMIE[e.id].taille] * facteurATR(rangs[e.id]) * (0.85 + noteRival(c, e.id, "dt") * 0.01);
-    for (const x of PIECES) c.pieces[e.id][x.id] += f * 0.075 * k * entre(0.2, 1.8);
-    if (hasard() < 0.05 * f) {
+    // rattrapage : plus une écurie est distancée par la meilleure voiture, plus
+    // elle développe vite (l'IA ne doit pas laisser filer un joueur qui pousse).
+    const retard = Math.max(0, meilleure - perfEquipe(c, e.id).voiture);
+    const rattrapage = 1 + Math.min(1.2, retard * 0.1);
+    for (const x of PIECES) c.pieces[e.id][x.id] += f * 0.09 * k * rattrapage * entre(0.25, 1.75);
+    if (hasard() < 0.015 * f) {
       const x = choisir(PIECES);
       const g = entre(1.2, 2.8);
       c.pieces[e.id][x.id] += g;

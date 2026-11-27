@@ -272,7 +272,11 @@ export function demandeSalaire(c: Carriere, p: EtatPilote): number {
   const n = noteGlobale(p);
   const age = agePilote(c, p);
   if (age < 22 && n < 15) return 1;
-  return Math.round(Math.max(0.8, Math.exp((n - 15) * 0.85)) * 2) / 2;
+  // Courbe en puissance : progressive dans le milieu de grille, haute au sommet
+  // sans exploser à la moindre décimale (l'exponentielle précédente faisait
+  // s'effondrer les salaires dès qu'on descendait sous 18/20).
+  const base = 0.7 * Math.pow(Math.max(0, n - 14), 2.5);
+  return Math.round(Math.max(0.8, base) * 2) / 2;
 }
 
 export function indemnite(c: Carriere, p: EtatPilote): number {
