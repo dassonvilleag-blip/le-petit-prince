@@ -82,13 +82,13 @@
 8. **Documentaire de fin de saison** façon Drive to Survive (moments forts mis en scène).
 9. **Records et Hall of Fame :** plus jeune vainqueur, séries, palmarès du joueur comparé aux légendes (Ron Dennis, Jean Todt).
 
-### B. Équilibrage (après les retours du beau-père)
-Repéré par les bots :
-- McLaren avec de la R&D active gagne 19 GP sur 24 dès la saison 1 : l'IA ne développe pas assez.
-- La trésorerie d'une écurie passive grimpe (Williams de 60 à 124 M$ en 2 ans).
-- Williams finit P5 avec seulement la 9e voiture.
-- Environ 70 messages non lus par saison : la messagerie déborde.
-- Demandes de salaire (formule exp) à revoir.
+### B. Équilibrage (passe du 28/11 — banc de mesure jetable `mesure.ts`, supprimé)
+- ✅ **IA qui développe** : dans `semaineUsine`, base de dév rivale 0.075→0.09 + **rattrapage** (plus une écurie est distancée par la meilleure voiture, plus elle développe vite). En passif, les victoires se répartissent maintenant sur 3-5 écuries au lieu d'un dominateur solitaire.
+- ✅ **Plateau de développement** (`plateauDeveloppement` dans `usine.ts`) : quand notre voiture domine déjà le plateau, les gains de R&D s'essoufflent (1/(1+avance·0.3)). Ne touche que les équipes en tête, jamais celles qui remontent. Réduit l'écart d'un top team actif.
+- ⚠️ **Domination résiduelle** : un top team parfaitement développé peut encore gagner ~18/24 sur une bonne série. C'est **intrinsèque au moteur** : dans `sim.ts` (ligne ~210) la voiture pèse `(95-voiture)·0.06` s/tour, donc ~2 pts d'écart = ~0.12 s/tour = dominant (réaliste). Le vrai correctif (et le point #3 Williams-P5-9e-voiture) demande une passe dédiée sur la pondération voiture/pilote/aléa du sim, avec ses propres mesures — risqué (262 tests encodent le comportement actuel). **À faire à part.**
+- ✅ **Messages** : rumeurs du paddock 0.05→0.015/sem → ~72 messages/saison tombés à ~55 (rumeurs 20→7). Débriefings (24) et bilans financiers (12) restent, ils sont utiles.
+- ✅ **Salaires** : formule exponentielle remplacée par une courbe en puissance `0.7·(note-14)^2.5`. Avant : effondrement du milieu (Leclerc 18.0→13, Ocon 16.7→4.5) et explosion au sommet. Après : Verstappen ~48, Russell ~33, Leclerc ~22, Ocon ~8. Progressif, calibré sur les salaires réels. Effet de bord bienvenu : masse salariale plus lourde → freine le gonflement de trésorerie.
+- ⚠️ **Trésorerie passive** : nettement amélioré (salaires plus lourds + la passivité fait désormais reculer la voiture, Williams passive chute P5→P11 en 3 saisons) mais une écurie passive qui réussit reste modérément bénéficiaire (~+22 M$ saison 1). Défendable (Williams/Haas réels sont rentables en ne sur-dépensant pas). Si on veut un vrai quasi-équilibre, lever les coûts fixes sans casser l'économie d'un joueur actif (garde-fou : test « une saison entière », tréso active ∈ [-50, 300]).
 
 ### C. Base de données à compléter ou faire vérifier
 - Staff réel manquant : Racing Bulls, Alpine, Aston Martin (en dehors de Newey), stratèges et chefs mécaniciens.
