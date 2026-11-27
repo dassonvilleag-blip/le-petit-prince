@@ -21,6 +21,7 @@ import {
   type PreContrat,
   type Staff,
 } from "./equipe.ts";
+import { confianceInitiale, directionApresCourse, directionFinDeSaison, directionSemaine, fixerObjectif, repondrePoste } from "./direction.ts";
 import { argentApresCourse, argentFinDeSaison, finDeMois, repondreSponsor, semaineArgent, sponsorsInitiaux } from "./argent.ts";
 
 export const CLE = "ecurie-f1:carriere";
@@ -122,6 +123,12 @@ export interface Carriere {
   precontrats: PreContrat[];
   academie: string[];
   alerteContrats: boolean;
+  // direction
+  confiance: number; // 0-100, confiance du propriétaire
+  reputation: number; // 0-100, réputation du team principal
+  objectifRang: number;
+  annonce: "victoire" | "podium" | "points" | null; // promesse faite à la presse
+  licencie: boolean;
 }
 
 // ——— Création, sauvegarde ———
@@ -171,7 +178,13 @@ export function nouvelleCarriere(ecurie: string): Carriere {
     precontrats: [],
     academie: [],
     alerteContrats: false,
+    confiance: confianceInitiale(),
+    reputation: 50,
+    objectifRang: rangs[ecurie],
+    annonce: null,
+    licencie: false,
   };
+  fixerObjectif(c);
   initialiserPersonnel(c);
   c.heures = heuresParSemaine(rangs[ecurie]) * 3;
   sponsorsInitiaux(c, rangs[ecurie]);
@@ -205,7 +218,7 @@ function messagesDeBienvenue(c: Carriere): void {
     c,
     "Le propriétaire",
     `Bienvenue chez ${e.nom}`,
-    `Te voilà team principal de ${e.nom}. On a fini P${r} chez les constructeurs l'an dernier : on attend au minimum la même chose. Le premier Grand Prix est en Australie le 8 mars, d'ici là il y a de quoi faire à l'usine.`,
+    `Te voilà team principal de ${e.nom}. On a fini P${r} chez les constructeurs l'an dernier. Cette saison, l'objectif est de finir P${c.objectifRang} ou mieux. Je jugerai sur les résultats. Le premier Grand Prix est en Australie le 8 mars, d'ici là il y a de quoi faire à l'usine.`,
     { important: true },
   );
 }
@@ -221,6 +234,10 @@ export function charger(): Carriere | null {
         // sauvegarde de l'étape A : on ajoute le personnel
         Object.assign(c, { offresPilotes: [], precontrats: [], academie: [], alerteContrats: false, marcheStaff: [], staff: {} });
         initialiserPersonnel(c);
+      }
+      if (c.confiance === undefined) {
+        Object.assign(c, { confiance: 60, reputation: 50, annonce: null, licencie: false });
+        fixerObjectif(c);
       }
       enregistrerIdentites(c);
       return c;
@@ -290,6 +307,7 @@ function avancerJours(c: Carriere, n: number): void {
   semaineUsine(c, f, rangs);
   semaineArgent(c, f, rangs[c.ecurie]);
   semainePersonnel(c, f, rangs);
+  directionSemaine(c, f);
   if (c.date.slice(0, 7) !== moisAvant) finDeMois(c, MOIS[Number(moisAvant.slice(5, 7)) - 1]);
 }
 
@@ -298,6 +316,7 @@ export type Arret = "gp" | "message" | "fin";
 // Fait avancer le temps jusqu'au vendredi du prochain Grand Prix, en s'arrêtant
 // dès qu'un message important arrive (comme le bouton « Continuer » de FM).
 export function continuer(c: Carriere): Arret {
+  if (c.licencie) return "message";
   if (saisonFinie(c)) return "fin";
   const cible = vendrediGP(c);
   for (let garde = 0; garde < 80 && c.date < cible; garde++) {
@@ -323,6 +342,7 @@ export function agir(c: Carriere, idMessage: number, code: string): void {
   const [type, id, choix] = code.split(":");
   if (type === "sponsor") repondreSponsor(c, Number(id), choix === "oui");
   if (type === "contre") repondreContre(c, Number(id), choix === "oui");
+  if (type === "poste") repondrePoste(c, id, choix === "oui");
   if (!m.fait) m.fait = m.actions?.find((a) => a.code === code)?.label ?? "fait";
   sauver(c);
 }
@@ -349,6 +369,8 @@ export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, re
   argentApresCourse(c, podiums, accidents, rang, points);
   const rangVoiture = 1 + ECURIES.filter((e) => perfEquipe(c, e.id).voiture > perfEquipe(c, c.ecurie).voiture).length;
   moralApresCourse(c, lignes, rangVoiture);
+  const places = miens.filter((l) => l.position !== null).map((l) => l.position!);
+  directionApresCourse(c, rang, places.length ? Math.min(...places) : null, miens.reduce((s, l) => s + l.points, 0));
   const bilan = miens.map((l) => `${PILOTE_PAR_ID.get(l.pilote)!.nom} : ${l.position ? `P${l.position}` : `abandon (${l.abandon})`}${l.points ? `, ${l.points} pts` : ""}`).join("\n");
   poster(c, "Débriefing", `${CALENDRIER[i].nom} : le bilan`, `${bilan}\nNous sommes P${rang} au championnat constructeurs avec ${points} points.${accidents ? "\nLes réparations après accident sont passées dans le budget." : ""}`);
   sauver(c);
@@ -431,6 +453,7 @@ export function saisonSuivante(c: Carriere): void {
   argentFinDeSaison(c, rang + 1, ecuries[rang].points);
   c.rangsPrecedents = Object.fromEntries(ecuries.map((r, i) => [r.ecurie, i + 1]));
   const mercato = personnelFinDeSaison(c, c.rangsPrecedents);
+  directionFinDeSaison(c, rang + 1, pilotes[0].ecurie === c.ecurie);
   c.rangPrecedent = rang + 1;
   const texteVoiture = nouvellesVoitures(c);
   c.annee++;
@@ -441,7 +464,8 @@ export function saisonSuivante(c: Carriere): void {
   c.date = `${c.annee}-01-12`;
   poster(c, "Direction technique", `La voiture ${c.annee} est prête`, `Les écarts se resserrent avec la nouvelle voiture, comme chaque hiver. ${texteVoiture}`, { important: true });
   if (mercato.length) poster(c, "Ressources humaines", `L'équipe ${c.annee}`, mercato.join("\n"), { important: true });
-  poster(c, "Le propriétaire", `Saison ${c.annee}`, `On a fini P${rang + 1} l'an dernier. Cette saison, je veux au moins aussi bien.`, { important: true });
+  fixerObjectif(c);
+  if (!c.licencie) poster(c, "Le propriétaire", `Saison ${c.annee}`, `On a fini P${rang + 1} l'an dernier. Objectif de cette saison : P${c.objectifRang} ou mieux.`, { important: true });
   sauver(c);
 }
 

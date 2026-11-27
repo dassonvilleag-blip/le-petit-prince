@@ -1433,3 +1433,43 @@ tr.coupe td {
     font-size: 0.62rem;
   }
 }
+
+/* ——— Conférence de presse ——— */
+.presse {
+  max-width: 720px;
+  margin: 0 auto;
+}
+.question {
+  margin: 10px 0 16px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: var(--panneau);
+  border-left: 5px solid var(--eq);
+}
+.question small {
+  color: var(--doux);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.75rem;
+}
+.question p {
+  margin: 6px 0 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.reponses {
+  display: grid;
+  gap: 8px;
+}
+.reponses button {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--ligne);
+  background: var(--panneau2);
+  text-align: left;
+  font-size: 1rem;
+}
+.reponses button:hover {
+  border-color: var(--eq);
+}
