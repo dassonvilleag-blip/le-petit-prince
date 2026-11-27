@@ -5,6 +5,7 @@
 import { CALENDRIER, ECONOMIE, ECURIES, MOTORISTES, PILOTE_PAR_ID, SAISON, type GrandPrix, type Piece, type Role } from "./data.ts";
 import type { Ligne, OptionsCourse } from "./sim.ts";
 import { ajouterJours, hasard, joursEntre, poster } from "./outils.ts";
+import { proposerGuide, repondreGuide, semaineGuide } from "./guide.ts";
 import { heuresParSemaine, nouvellesVoitures, perfEquipe, perfPour, piecesInitiales, semaineUsine, type Ambition, type Installation } from "./usine.ts";
 import {
   attrsCourse,
@@ -141,6 +142,8 @@ export interface Carriere {
   reputation: number; // 0-100, réputation du team principal
   objectifRang: number;
   annonce: "victoire" | "podium" | "points" | null; // promesse faite à la presse
+  presseVues?: string[]; // sujets de presse récents (évite les redites)
+  guide?: number; // prochaine étape du guide de démarrage (-1 : fini ou refusé)
   licencie: boolean;
   stats: Stats;
 }
@@ -204,6 +207,7 @@ export function nouvelleCarriere(ecurie: string): Carriere {
   c.heures = heuresParSemaine(rangs[ecurie]) * 3;
   sponsorsInitiaux(c, rangs[ecurie]);
   messagesDeBienvenue(c);
+  proposerGuide(c);
   return c;
 }
 
@@ -302,7 +306,12 @@ export function graineGP(c: Carriere, salt = 0): number {
 // ——— Le temps ———
 
 export function dateGP(c: Carriere, i: number): string {
-  return `${c.annee}${CALENDRIER[i].date.slice(4)}`;
+  // même jour de la semaine que le calendrier 2026, au plus près de la même date
+  const ref = CALENDRIER[i].date;
+  const brut = `${c.annee}${ref.slice(4)}`;
+  const jour = (iso: string) => new Date(iso + "T00:00:00Z").getUTCDay();
+  const d = (((jour(ref) - jour(brut)) % 7) + 7) % 7;
+  return ajouterJours(brut, d > 3 ? d - 7 : d);
 }
 export function vendrediGP(c: Carriere): string {
   return ajouterJours(dateGP(c, c.gpIndex), -2);
@@ -324,6 +333,7 @@ function avancerJours(c: Carriere, n: number): void {
   semaineArgent(c, f, rangs[c.ecurie]);
   semainePersonnel(c, f, rangs);
   directionSemaine(c, f);
+  semaineGuide(c);
   if (c.date.slice(0, 7) !== moisAvant) finDeMois(c, MOIS[Number(moisAvant.slice(5, 7)) - 1]);
 }
 
@@ -359,6 +369,7 @@ export function agir(c: Carriere, idMessage: number, code: string): void {
   if (type === "sponsor") repondreSponsor(c, Number(id), choix === "oui");
   if (type === "contre") repondreContre(c, Number(id), choix === "oui");
   if (type === "poste") repondrePoste(c, id, choix === "oui");
+  if (type === "guide") repondreGuide(c, choix === "oui");
   if (!m.fait) m.fait = m.actions?.find((a) => a.code === code)?.label ?? "fait";
   sauver(c);
 }

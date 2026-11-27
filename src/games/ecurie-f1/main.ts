@@ -188,7 +188,8 @@ function ecranChoixEcurie(): void {
       carriere = nouvelleCarriere(b.dataset.e!);
       sauver(carriere);
       we = null;
-      ecranQG();
+      messageOuvert = carriere.messages[0]?.id ?? null; // la proposition de guide
+      ecranQG("messages");
     }),
   );
 }
