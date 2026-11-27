@@ -58,7 +58,6 @@ import {
   lancerChantier,
   lancerProjet,
   notesVoiture,
-  perfEquipe,
   peutLancer,
   rangPiece,
   semainesRestantes,
@@ -67,6 +66,7 @@ import {
   type Installation,
 } from "./usine.ts";
 import { EMPLACEMENTS_SPONSORS, texteObjectif } from "./argent.ts";
+import { brouillardActif, hierarchieEstimee, rangEstime, texteClarte } from "./brouillard.ts";
 import { dateCourte, dateLongue, joursEntre, m$, minuscule } from "./outils.ts";
 import { etatObjectif, profil, texteConfiance, texteReputation } from "./direction.ts";
 import { BASE, NATIONALITES, PREAVIS, type ProfilEcurie } from "./monde.ts";
@@ -331,8 +331,10 @@ function vueAccueil(c: Carriere): string {
     const gp = w.gp;
     const [wp, wa, wm] = PROFILS[gp.id];
     const jours = joursEntre(c.date, dateGP(c, c.gpIndex));
-    const rangsGP = ECURIES.map((x) => ({ id: x.id, v: w.opts.perf![x.id].voiture })).sort((a, b) => b.v - a.v);
-    const notreRang = rangsGP.findIndex((x) => x.id === c.ecurie) + 1;
+    const fog = brouillardActif(c);
+    const notreRang = fog
+      ? rangEstime(c, c.ecurie)
+      : ECURIES.map((x) => ({ id: x.id, v: w.opts.perf![x.id].voiture })).sort((a, b) => b.v - a.v).findIndex((x) => x.id === c.ecurie) + 1;
     bloc = `
       <section class="carte-gp">
         <div class="cg-tete"><span class="drapeau">${gp.pays}</span>
@@ -349,19 +351,21 @@ function vueAccueil(c: Carriere): string {
               <div>Aéro ${barre(wa, 0, 0.6, "#3c8ce7")}</div>
               <div>Mécanique ${barre(wm, 0, 0.6, "#3cb043")}</div>
             </div>
-            <b>Sur ce tracé, notre voiture devrait être la ${notreRang}ᵉ plus rapide</b></li>
+            <b>${fog ? `D'après les essais, on viserait la ${notreRang}ᵉ place — à confirmer en piste.` : `Sur ce tracé, notre voiture devrait être la ${notreRang}ᵉ plus rapide`}</b></li>
           <li class="large"><span>Météo</span><b>${w.prevision}</b></li>
         </ul>
         ${auWeekEnd(c) ? `<button class="btn-go" data-act="weekend">Week-end de course ▶</button>` : ""}
       </section>`;
   }
 
-  const hierarchie = ECURIES.map((x) => ({ id: x.id, v: perfEquipe(c, x.id).voiture })).sort((a, b) => b.v - a.v);
+  const hierarchie = hierarchieEstimee(c);
   const max = hierarchie[0].v;
+  const fogH = brouillardActif(c);
+  const caches = c.essais?.reveles ? c.essais.caches : [];
   const lignesH = hierarchie
     .map(
       (h, i) =>
-        `<li class="${h.id === c.ecurie ? "moi" : ""}"><span class="pos">${i + 1}</span><span class="nom"><i class="trait" style="--eq:${eq(h.id).couleur}"></i>${eq(h.id).nom}</span>${barre(h.v, max - 12, max, eq(h.id).couleur)}<span class="ecart">${i ? `+${((max - h.v) * 0.06).toFixed(2)} s` : "réf."}</span></li>`,
+        `<li class="${h.id === c.ecurie ? "moi" : ""}"><span class="pos">${i + 1}</span><span class="nom"><i class="trait" style="--eq:${eq(h.id).couleur}"></i>${eq(h.id).nom}${caches.includes(h.id) ? `<em class="cache">cachait son jeu</em>` : ""}</span>${barre(h.v, max - 12, max, eq(h.id).couleur)}<span class="ecart">${i ? `${fogH ? "≈ " : ""}+${((max - h.v) * 0.06).toFixed(2)} s` : "réf."}</span></li>`,
     )
     .join("");
 
@@ -406,7 +410,7 @@ function vueAccueil(c: Carriere): string {
         <p class="sous">Ta réputation : <b>${texteReputation(c.reputation)}</b> (${Math.round(c.reputation)}/100). Elle attire les offres des grosses écuries.${c.annonce ? ` Promesse faite à la presse : ${c.annonce === "victoire" ? "la victoire" : c.annonce === "podium" ? "un podium" : "des points"}.` : ""}</p>
       </section>
       <section class="panneau"><h3>Classement <small>P${rangE + 1} · ${ecuries[rangE].points} pts</small></h3><div class="mes-pilotes">${cartesPilotes}</div></section>
-      <section class="panneau"><h3>Hiérarchie estimée <small>écart au tour, circuit neutre</small></h3><ol class="hierarchie">${lignesH}</ol></section>
+      <section class="panneau"><h3>Hiérarchie estimée <small>${texteClarte(c)}</small></h3>${fogH ? `<p class="brouillard">Brouillard de pré-saison : les écarts se préciseront au fil des courses.</p>` : ""}<ol class="hierarchie">${lignesH}</ol></section>
       <section class="panneau"><h3>À l'usine</h3><ul class="projets-mini">${projets}</ul><button class="btn-sec" data-s="usine">Aller à l'usine</button></section>
       <section class="panneau"><h3>Derniers messages</h3><ul class="messages-mini">${derniers}</ul></section>
     </div>

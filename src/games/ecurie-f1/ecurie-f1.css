@@ -954,6 +954,23 @@ tr.coupe td {
   color: var(--doux);
   font-variant-numeric: tabular-nums;
 }
+.hierarchie .cache {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: color-mix(in srgb, #f5a623 30%, transparent);
+  color: #f5a623;
+  font-size: 0.72em;
+  font-style: normal;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.panneau .brouillard {
+  margin: 0 0 8px;
+  color: var(--doux);
+  font-size: 0.82em;
+  font-style: italic;
+}
 .projets-mini li {
   display: grid;
   grid-template-columns: 1fr 90px auto auto;

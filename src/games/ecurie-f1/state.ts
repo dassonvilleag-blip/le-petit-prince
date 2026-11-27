@@ -30,6 +30,7 @@ import {
 import { confianceInitiale, directeursInitiaux, directionApresCourse, directionFinDeSaison, directionSemaine, fixerObjectif, patron, profil, repondrePoste, type Objectif } from "./direction.ts";
 import { BASE } from "./monde.ts";
 import { argentApresCourse, argentFinDeSaison, finDeMois, repondreSponsor, semaineArgent, sponsorsInitiaux } from "./argent.ts";
+import { initEssais, lancerEssais, revelerCaches, type Essais } from "./brouillard.ts";
 
 export const CLE = "ecurie-f1:carriere";
 
@@ -188,6 +189,8 @@ export interface Carriere {
   rechanges?: { aileron: number; fond: number };
   retards?: { pilote: string; secondes: number; jusqua: number; raison: string }[];
   packAchete?: number; // saison où le pack du partenaire a été acheté
+  // brouillard de performance (essais d'hiver, hiérarchie floue en début de saison)
+  essais?: Essais;
 }
 
 export interface Joueur {
@@ -271,6 +274,7 @@ export function nouvelleCarriere(ecurie: string, joueur: Joueur = JOUEUR_DEFAUT)
   c.heures = heuresParSemaine(rangs[ecurie]) * 3;
   initProduction(c);
   sponsorsInitiaux(c, rangs[ecurie]);
+  initEssais(c);
   messagesDeBienvenue(c);
   proposerGuide(c);
   return c;
@@ -338,6 +342,10 @@ export function charger(): Carriere | null {
       completerStaff(c);
       if (!c.juniors) initJeunes(c);
       initProduction(c);
+      if (!c.essais) {
+        const encours = c.gpIndex > 0 || c.resultats.length > 0;
+        initEssais(c, encours, encours && c.resultats.length >= 3);
+      }
       enregistrerIdentites(c);
       return c;
     }
@@ -425,6 +433,11 @@ export type Arret = "gp" | "message" | "fin";
 export function continuer(c: Carriere): Arret {
   if (c.licencie) return "message";
   if (saisonFinie(c)) return "fin";
+  if (c.essais && !c.essais.fait && c.gpIndex === 0) {
+    lancerEssais(c);
+    sauver(c);
+    return "message";
+  }
   const cible = vendrediGP(c);
   for (let garde = 0; garde < 80 && c.date < cible; garde++) {
     const dernier = c.messages[0]?.id ?? 0;
@@ -499,6 +512,7 @@ export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, re
   directionApresCourse(c, rang, places.length ? Math.min(...places) : null, miens.reduce((s, l) => s + l.points, 0));
   const bilan = miens.map((l) => `${PILOTE_PAR_ID.get(l.pilote)!.nom} : ${l.position ? `P${l.position}` : `abandon (${l.abandon})`}${l.points ? `, ${l.points} pts` : ""}`).join("\n");
   poster(c, "Débriefing", `${CALENDRIER[i].nom} : le bilan`, `${bilan}\nNous sommes P${rang} au championnat constructeurs avec ${points} points.${accidents ? "\nLes réparations après accident sont passées dans le budget." : ""}`);
+  revelerCaches(c);
   sauver(c);
 }
 
@@ -605,6 +619,7 @@ export function saisonSuivante(c: Carriere): void {
   c.journal = [];
   c.tentatives = [];
   c.date = `${c.annee}-01-12`;
+  initEssais(c); // nouveau brouillard de pré-saison : hiérarchie à redécouvrir
   poster(c, "Direction technique", grandReglement ? `Nouveau règlement technique ${c.annee}` : `La voiture ${c.annee} est prête`, grandReglement ? `La FIA a changé le règlement : toutes les voitures repartent presque de zéro, la hiérarchie peut être bouleversée. Le travail fait en avance compte double. ${texteVoiture}` : `Les écarts se resserrent avec la nouvelle voiture, comme chaque hiver. ${texteVoiture}`, { important: true });
   if (mercato.length) poster(c, "Ressources humaines", `L'équipe ${c.annee}`, mercato.join("\n"), { important: true });
   fixerObjectif(c);
