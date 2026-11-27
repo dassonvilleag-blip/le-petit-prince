@@ -71,6 +71,7 @@ import { dateCourte, dateLongue, joursEntre, m$, minuscule } from "./outils.ts";
 import { etatObjectif, profil, texteConfiance, texteReputation } from "./direction.ts";
 import { BASE, NATIONALITES, PREAVIS, type ProfilEcurie } from "./monde.ts";
 import { chanceDebauche, debaucher, salaireDebauche } from "./staff.ts";
+import { UNITES_SAISON, changementsMoteur, grilleAvecPenalites, placesPenalite, pointsPermis, unite } from "./reglement.ts";
 import { TACHES, delegue, programmeAuto, responsable, type Tache } from "./delegation.ts";
 import { EL1_REQUIS, SERIES, aLaLicence, candidatsEL1, classementSerie, lancerMission, pointsSL, potentielEstime, rouleEL1, serieDe, type Serie } from "./jeunes.ts";
 import { appliquerReponse, questionsApresGP, questionsAvantGP, revueDePresse, type Question } from "./presse.ts";
@@ -109,6 +110,9 @@ interface WeekEnd {
   essais?: Record<string, "reglages" | "qualif" | "relais">;
   essaisFaits?: boolean;
   rookies?: Record<string, string>; // voiture → débutant qui roule en EL1
+  moteurs?: Record<string, boolean>; // nos pilotes qui montent un moteur neuf
+  qualifBrut?: Chrono[]; // ordre des qualifs avant pénalités de grille
+  notesGrille?: string[];
   seance: number; // séances de qualif déjà courues (0 à 3)
   sessions: Chrono[][];
   enLice: string[];
@@ -662,6 +666,7 @@ function vuePilotes(c: Carriere): string {
         <header><span class="num">${ident.numero}</span><div><b>${ident.pays} ${ident.nom}</b>
           <small>Voiture ${siege + 1} · ${age} ans · note ${n.toFixed(1)}/20${p.potentiel > n + 0.3 ? ` · potentiel ${p.potentiel.toFixed(1)}` : ""}</small></div></header>
         <div class="ligne-moral"><span>Moral : <b>${texteMoral(p.moral)}</b></span>${barre(p.moral, 0, 100, p.moral < 35 ? "#e8312f" : p.moral < 60 ? "#f5a623" : "#3cb043")}</div>
+        <p class="sous">Permis : ${pointsPermis(c, id)}/12 points de pénalité${pointsPermis(c, id) >= 8 ? " ⚠️ proche de la suspension" : ""}</p>
         <p class="sous">Contrat : ${m$(p.contrat.salaire)}/an jusqu'à fin ${p.contrat.fin}${p.contrat.fin <= c.annee ? " · <b class='neg'>se termine cette saison</b>" : ""}${signe ? ` · remplacé en ${c.annee + 1} par ${pil(signe.pilote).nom}` : ""}</p>
         <div class="statuts">${(Object.keys(STATUTS) as Statut[]).map((s) => `<button data-statut="${s}" data-p="${id}" class="${p.contrat.statut === s ? "actif" : ""}">${STATUTS[s]}</button>`).join("")}</div>
         <ul class="attrs">${attrs}</ul>
@@ -1189,7 +1194,18 @@ function lancerSeance(c: Carriere, w: WeekEnd): void {
   w.sessions[n] = res;
   w.enLice = SEANCES[n].garde ? res.slice(0, SEANCES[n].garde).map((r) => r.pilote) : [];
   w.seance = n + 1;
-  if (w.seance === 3) w.qualif = [...w.sessions[2], ...w.sessions[1].slice(10), ...w.sessions[0].slice(16)];
+  if (w.seance === 3) {
+    w.qualifBrut = [...w.sessions[2], ...w.sessions[1].slice(10), ...w.sessions[0].slice(16)];
+    appliquerGrille(c, w);
+  }
+}
+
+// Pénalités de grille (moteurs) appliquées à l'ordre des qualifs.
+function appliquerGrille(c: Carriere, w: WeekEnd): void {
+  if (!w.qualifBrut) return;
+  const g = grilleAvecPenalites(c, w.qualifBrut.map((q) => q.pilote), changementsMoteur(c, w.moteurs ?? {}));
+  w.qualif = g.ordre.map((id) => w.qualifBrut!.find((q) => q.pilote === id)!);
+  w.notesGrille = g.notes;
 }
 
 function ecranQualifs(): void {
@@ -1284,6 +1300,19 @@ function ecranGrille(): void {
         <h3>Pneus de départ</h3>
         <p class="sous">${mouille ? "La piste est mouillée : intermédiaires ou pneus pluie." : sprint ? "Course courte, pas d'arrêt obligatoire : les tendres sont souvent le bon choix." : "Tendres = rapides mais s'usent vite. Durs = lents mais endurants. Sur piste sèche, il faut utiliser au moins 2 types de pneus secs pendant la course."}</p>
         ${choixPneus}
+        <h3>Moteurs <small>${UNITES_SAISON} unités par pilote et par saison</small></h3>
+        <p class="sous">Un moteur s'use : au-delà de 6 courses, il casse de plus en plus souvent. Monter une unité au-delà de la ${UNITES_SAISON}e coûte des places sur la grille (10, puis 5).</p>
+        ${miens
+          .map((id) => {
+            const u = unite(c, id);
+            const neuf = !!w.moteurs?.[id] || u.casse;
+            const pen = placesPenalite(u);
+            const verrou = u.casse || !!w.sprintLignes;
+            return `<div class="choix-pneu"><span><b>${pil(id).code}</b> unité ${u.n}/${UNITES_SAISON} · ${u.usure.toFixed(u.usure % 1 ? 1 : 0)} course${u.usure > 1 ? "s" : ""}${u.usure >= 6 ? " ⚠️" : ""}</span>
+              ${u.casse ? `<small class="neg">moteur cassé : unité neuve obligatoire${pen ? `, ${pen} places de pénalité` : ""}</small>` : `<button data-moteur="${id}" class="${neuf ? "actif" : ""}" ${verrou ? "disabled" : ""}>${neuf ? "✔ Moteur neuf" : "Monter un moteur neuf"}${pen ? ` (−${pen} places)` : ""}</button>`}</div>`;
+          })
+          .join("")}
+        ${w.notesGrille?.length ? `<p class="sous">🚨 Pénalités de grille : ${w.notesGrille.join(" · ")}</p>` : ""}
         <p class="meteo-rappel">${w.prevision}</p>
         <button class="btn-go" data-act="depart">🚦 ${sprint ? "Départ du sprint" : "Départ !"}</button>
         <button class="btn-sec" data-act="qg">← QG</button>
@@ -1291,13 +1320,21 @@ function ecranGrille(): void {
       <div class="tableau"><table><thead><tr><th>#</th><th>Pilote</th><th class="disc">Séance</th><th>Temps</th></tr></thead><tbody>${lignes}</tbody></table></div>
     </section>`;
 
-  app.querySelectorAll<HTMLElement>(".choix-pneu").forEach((d) =>
-    d.querySelectorAll<HTMLButtonElement>("button").forEach((b) =>
+  app.querySelectorAll<HTMLElement>(".choix-pneu[data-p]").forEach((d) =>
+    d.querySelectorAll<HTMLButtonElement>("button[data-g]").forEach((b) =>
       b.addEventListener("click", () => {
         w.gommes[d.dataset.p!] = b.dataset.g as Gomme;
         d.querySelectorAll("button").forEach((x) => x.classList.toggle("actif", x === b));
       }),
     ),
+  );
+  app.querySelectorAll<HTMLButtonElement>("[data-moteur]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const id = b.dataset.moteur!;
+      w.moteurs = { ...(w.moteurs ?? {}), [id]: !w.moteurs?.[id] };
+      appliquerGrille(c, w);
+      ecranGrille();
+    }),
   );
   app.querySelector('[data-act="depart"]')!.addEventListener("click", () => ecranCourse(sprint));
   app.querySelector('[data-act="qg"]')!.addEventListener("click", () => ecranQG());
@@ -1345,6 +1382,7 @@ function ecranCourse(sprint = false): void {
                 ${(["S", "M", "H", "I", "W"] as Gomme[]).map((g) => `<button data-box="${g}" title="${GOMMES[g].nom}">${pastille(g)}</button>`).join("")}
                 <span class="pp-box-etat"></span></div>
               <div class="pp-ligne pp-ordres">
+                <button data-mom title="Énergie électrique en plus pour la prochaine tentative de dépassement (vide 20 % de batterie)">⚡ Mode dépassement</button>
                 <button data-ceder>Laisser passer l'équipier</button>
                 <label><input type="checkbox" data-auto ${delegue(c, "weekend") ? "checked" : ""} /> Ingénieur auto</label></div>
             </div>`,
@@ -1380,6 +1418,7 @@ function ecranCourse(sprint = false): void {
       v.demandeStand = v.demandeStand === g ? null : g;
     }
     if (cible.closest("[data-ceder]")) v.ceder = !v.ceder;
+    if (cible.closest("[data-mom]")) v.depassement = !v.depassement;
     majPanneaux();
   });
   app.querySelectorAll<HTMLInputElement>("[data-auto]").forEach((cb) =>
@@ -1426,7 +1465,8 @@ function ecranCourse(sprint = false): void {
       jauge.style.width = `${(1 - u) * 100}%`;
       jauge.style.background = u > 0.75 ? "#e8312f" : u > 0.5 ? "#f5a623" : "#3cb043";
       pp.querySelector(".pp-usure")!.textContent = `${Math.round((1 - u) * 100)} %`;
-      pp.querySelector(".pp-infos")!.textContent = `Dernier tour ${v.dernierTour ? formatTour(v.dernierTour) : "—"} · meilleur ${formatTour(v.meilleurTour)} · ${v.arrets} arrêt${v.arrets > 1 ? "s" : ""}${v.bloque ? " · coincé derrière" : ""}`;
+      pp.querySelector(".pp-infos")!.textContent = `🔋 ${Math.round(v.batterie * 100)} % · dernier tour ${v.dernierTour ? formatTour(v.dernierTour) : "—"} · ${v.arrets} arrêt${v.arrets > 1 ? "s" : ""}${v.penalites ? ` · +${v.penalites} s de pénalité` : ""}${v.bloque ? " · coincé derrière" : ""} · trains neufs ${SECS.map((g) => `${GOMMES[g].court}${v.jeux[g]}`).join(" ")}`;
+      pp.querySelector<HTMLButtonElement>("[data-mom]")!.classList.toggle("actif", v.depassement);
       pp.querySelectorAll<HTMLButtonElement>("[data-mode]").forEach((b) => b.classList.toggle("actif", b.dataset.mode === v.mode));
       pp.querySelectorAll<HTMLButtonElement>("[data-box]").forEach((b) => b.classList.toggle("actif", b.dataset.box === v.demandeStand));
       pp.querySelector(".pp-box-etat")!.textContent = v.auStand ? "au stand…" : v.demandeStand ? `rentre au prochain passage` : "";
@@ -1574,7 +1614,7 @@ function ecranCourse(sprint = false): void {
       w.gommes = {};
       return ecranResultats(w.gp, lignes, w.qualif[0].pilote, record, true);
     }
-    enregistrerCourse(c, lignes, w.qualif[0].pilote, course.record?.pilote ?? null, w.sprintLignes);
+    enregistrerCourse(c, lignes, w.qualifBrut?.[0]?.pilote ?? w.qualif[0].pilote, course.record?.pilote ?? null, w.sprintLignes, changementsMoteur(c, w.moteurs ?? {}));
     we = null;
     ecranResultats(w.gp, lignes, w.qualif[0].pilote, record);
   }

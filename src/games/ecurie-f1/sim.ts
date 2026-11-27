@@ -57,6 +57,7 @@ export interface AttrCourse {
   bonusQualif?: number; // secondes gagnées en qualif (essais)
   risque?: number; // qualif : -1 prudent, 0 normal, 1 à la limite
   usure?: number; // multiplicateur d'usure des pneus (longs relais en essais)
+  moteur?: number; // multiplicateur du risque de casse (moteur en fin de vie)
 }
 export function attrsParDefaut(id: string): AttrCourse {
   const p = PILOTE_PAR_ID.get(id)!;
@@ -123,6 +124,14 @@ export interface Voiture {
   ceder: boolean; // consigne : laisser passer le coéquipier
   passeLibre: boolean;
   alerte: boolean; // radio « pneus à bout » déjà envoyée pour ce relais
+  // règlement 2026
+  batterie: number; // énergie électrique disponible (0 à 1)
+  depassement: boolean; // mode dépassement armé (joueur)
+  alerteBatterie: boolean;
+  jeux: Record<Gomme, number>; // trains de pneus neufs restants
+  avertissements: number; // limites de piste
+  penalites: number; // secondes ajoutées au temps final
+  permis: number; // points de pénalité sur le permis
 }
 
 export type TypeEvt = "info" | "incident" | "stand" | "meteo" | "sc" | "radio" | "depassement" | "damier";
@@ -249,6 +258,10 @@ export function creerCourse(
       gomme = r < 0.6 ? "M" : r < 0.82 ? "H" : "S";
     }
     const debut = i * 0.3;
+    // trains neufs restants après les qualifs (on en use plus quand on va loin en Q3)
+    const jeux: Record<Gomme, number> = i < 10 ? { S: 1, M: 2, H: 2, I: 5, W: 3 } : i < 16 ? { S: 2, M: 2, H: 2, I: 5, W: 3 } : { S: 3, M: 2, H: 2, I: 5, W: 3 };
+    const neuf = jeux[gomme] > 0;
+    if (neuf) jeux[gomme]--;
     c.voitures.push({
       pilote: id,
       ecurie: equipeDe[id],
@@ -260,7 +273,7 @@ export function creerCourse(
       fin: debut,
       passages: [debut],
       gomme,
-      usure: 0,
+      usure: neuf ? 0 : 0.3,
       gommesSeches: SECS.includes(gomme) ? [gomme] : [],
       mode: "normal",
       demandeStand: null,
@@ -278,6 +291,13 @@ export function creerCourse(
       ceder: false,
       passeLibre: false,
       alerte: false,
+      batterie: 1,
+      depassement: false,
+      alerteBatterie: false,
+      jeux,
+      avertissements: 0,
+      penalites: 0,
+      permis: 0,
     });
   });
   evt(c, `🚦 Extinction des feux au ${gp.nom} !`, "info");
@@ -315,7 +335,19 @@ function calculerTour(c: Course, v: Voiture, depart: number): void {
   t += 1.6 * v.usure + Math.max(0, v.usure - 0.75) * 12;
   t += 2.5 * (1 - v.tour / gp.tours); // carburant
   t += PENALITE_METEO[v.gomme][w] + LENTEUR_PLUIE[w];
-  if (v.mode === "attaque") t -= 0.35;
+  if (v.mode === "attaque") {
+    if (v.batterie >= 0.1) {
+      t -= 0.35;
+      v.batterie -= 0.1;
+    } else {
+      t -= 0.08;
+      if (v.joueur && !v.alerteBatterie) {
+        v.alerteBatterie = true;
+        evt(c, `🔋 ${code(v.pilote)} : « Batterie à plat, je n'ai plus rien pour attaquer ! »`, "radio", true);
+      }
+    }
+  } else v.batterie = Math.min(1, v.batterie + (v.mode === "gestion" ? 0.12 : 0.04) + (c.sc ? 0.1 : 0));
+  if (v.batterie > 0.3) v.alerteBatterie = false;
   if (v.mode === "gestion") t += 0.45;
   t += gauss(rng) * (0.1 + (100 - p.regularite) * 0.006) * (w > 0 ? 1.8 : 1);
   if (premier) t += 2 + (75 - p.departs) * 0.02 + gauss(rng) * 0.5;
@@ -323,7 +355,7 @@ function calculerTour(c: Course, v: Voiture, depart: number): void {
   // petites fautes, accidents, pannes
   const risque = (1 + (100 - p.regularite) / 25) * (v.mode === "attaque" ? 1.8 : 1) * (1 + w * 1.5) * (premier ? 4 : 1);
   const pAccident = 0.00035 * gp.safetyCar * risque;
-  const pPanne = 0.00007 * Math.max(5, 100 - c.perf[e.id].fiabilite);
+  const pPanne = 0.00007 * Math.max(5, 100 - c.perf[e.id].fiabilite) * (p.moteur ?? 1);
   const r = rng();
   v.abandonA = null;
   if (!c.sc && r < pAccident) {
@@ -338,6 +370,16 @@ function calculerTour(c: Course, v: Voiture, depart: number): void {
     if (v.joueur || v.tour < 3) evt(c, `🌀 Tête-à-queue de ${code(v.pilote)}, il perd ${perte.toFixed(0)} s`, "incident", v.joueur);
   }
   v.rythme = t;
+
+  // limites de piste : 3 avertissements, puis 5 s de pénalité
+  if (!c.sc && !premier && rng() < 0.003 * (v.mode === "attaque" ? 2 : 1) * (1 + (100 - p.regularite) / 50)) {
+    v.avertissements++;
+    if (v.avertissements === 3 && v.joueur) evt(c, `🏳️ Drapeau noir et blanc pour ${code(v.pilote)} : encore une fois et c'est la pénalité`, "incident", true);
+    if (v.avertissements === 4) {
+      v.penalites += 5;
+      evt(c, `🚩 5 s de pénalité pour ${code(v.pilote)} (limites de piste)`, "incident", v.joueur);
+    }
+  }
 
   // usure du tour
   let mUsure = (v.mode === "attaque" ? 1.35 : v.mode === "gestion" ? 0.7 : 1) * (1 + (75 - p.pneus) / 150) * (p.usure ?? 1);
@@ -357,6 +399,10 @@ function calculerTour(c: Course, v: Voiture, depart: number): void {
       evt(c, `😬 Arrêt raté pour ${code(v.pilote)} : ${immobile.toFixed(1)} s à l'arrêt`, "stand", v.joueur);
     }
     stand = gp.pertePit + immobile - 2.4;
+    if (rng() < 0.004) {
+      v.penalites += 5;
+      evt(c, `⚠️ Sortie des stands dangereuse : 5 s de pénalité pour ${code(v.pilote)}`, "incident", v.joueur);
+    }
     if (c.sc?.type === "SC") stand *= 0.5;
     else if (c.sc?.type === "VSC") stand *= 0.6;
   }
@@ -396,7 +442,28 @@ function interaction(c: Course, v: Voiture, devant: Voiture, fin: number, premie
     if (devant.mode === "attaque") p -= 0.05;
     p += (c.attrs[v.pilote].depassement - c.attrs[devant.pilote].defense) / 200;
     if (premier) p += 0.2;
+    // mode dépassement 2026 : énergie électrique en plus à moins d'une seconde
+    const mom = !premier && v.batterie >= 0.2 && (v.joueur && !v.auto ? v.depassement : c.rng() < 0.5);
+    if (mom) {
+      p += 0.15;
+      v.batterie -= 0.2;
+      v.depassement = false;
+      if (v.joueur) evt(c, `⚡ ${code(v.pilote)} déclenche le mode dépassement sur ${code(devant.pilote)}`, "radio", true);
+    }
     reussi = c.rng() < Math.min(0.85, Math.max(0.01, p));
+    // tentative ratée : parfois, c'est l'accrochage
+    if (!reussi && c.rng() < 0.02 * (v.mode === "attaque" ? 1.6 : 1) * (premier ? 2 : 1)) {
+      devant.fin += 2 + c.rng() * 2;
+      devant.usure += 0.25;
+      const fautif = c.rng() < 0.7;
+      if (fautif) {
+        v.penalites += 10;
+        v.permis += 2;
+      }
+      evt(c, `💥 Contact entre ${code(v.pilote)} et ${code(devant.pilote)} !${fautif ? ` 10 s de pénalité et 2 points sur le permis pour ${code(v.pilote)}` : " Fait de course selon les commissaires"}`, "incident", v.joueur || devant.joueur);
+      v.bloque = true;
+      return devant.fin + 1.5;
+    }
   }
   v.passeLibre = false;
   if (reussi && fin < devant.fin) {
@@ -448,7 +515,13 @@ function passerLaLigne(c: Course, v: Voiture): void {
     const ancienne = v.gomme;
     v.gomme = v.demandeStand;
     v.demandeStand = null;
-    v.usure = 0;
+    if (v.jeux[v.gomme] > 0) {
+      v.jeux[v.gomme]--;
+      v.usure = 0;
+    } else {
+      v.usure = 0.3;
+      if (v.joueur) evt(c, `♻️ Plus de train neuf en ${GOMMES[v.gomme].nom.toLowerCase()} pour ${code(v.pilote)} : on monte un train déjà utilisé`, "stand", true);
+    }
     v.alerte = false;
     v.arrets++;
     v.auStand = true;
@@ -628,11 +701,12 @@ export interface Ligne {
   penalite: number;
   abandon: string | null;
   meilleurTour: number;
+  permis?: number; // points de pénalité sur le permis pendant la course
 }
 
 export function resultat(c: Course): Ligne[] {
   const pen = (v: Voiture): number =>
-    !c.sprint && !v.abandon && c.meteo.slice(1, c.gp.tours + 1).every((w) => w === 0) && v.gommesSeches.length < 2 ? 30 : 0;
+    (!c.sprint && !v.abandon && c.meteo.slice(1, c.gp.tours + 1).every((w) => w === 0) && v.gommesSeches.length < 2 ? 30 : 0) + v.penalites;
   const arrives = c.voitures
     .filter((v) => !v.abandon)
     .sort((a, b) => b.tour - a.tour || (a.arrivee ?? 0) + pen(a) - ((b.arrivee ?? 0) + pen(b)));
@@ -644,10 +718,10 @@ export function resultat(c: Course): Ligne[] {
     if (i === 0) ecart = formatDuree(t);
     else if (v.tour < vainqueur.tour) ecart = `+${vainqueur.tour - v.tour} tour${vainqueur.tour - v.tour > 1 ? "s" : ""}`;
     else ecart = `+${(t - (vainqueur.arrivee ?? 0) - pen(vainqueur)).toFixed(3)} s`;
-    return { pilote: v.pilote, position: i + 1, tours: v.tour, ecart, points: (c.sprint ? POINTS_SPRINT : POINTS)[i] ?? 0, penalite: pen(v), abandon: null, meilleurTour: v.meilleurTour };
+    return { pilote: v.pilote, position: i + 1, tours: v.tour, ecart, points: (c.sprint ? POINTS_SPRINT : POINTS)[i] ?? 0, penalite: pen(v), abandon: null, meilleurTour: v.meilleurTour, permis: v.permis };
   });
   for (const v of abandons)
-    lignes.push({ pilote: v.pilote, position: null, tours: v.tour, ecart: `Abandon (${v.abandon})`, points: 0, penalite: 0, abandon: v.abandon, meilleurTour: v.meilleurTour });
+    lignes.push({ pilote: v.pilote, position: null, tours: v.tour, ecart: `Abandon (${v.abandon})`, points: 0, penalite: 0, abandon: v.abandon, meilleurTour: v.meilleurTour, permis: v.permis });
   return lignes;
 }
 

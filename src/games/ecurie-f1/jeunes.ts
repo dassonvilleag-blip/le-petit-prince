@@ -6,6 +6,7 @@
 import { AGENTS_LIBRES, CALENDRIER, ECURIES, ESPOIRS, JEUNES } from "./data.ts";
 import type { Carriere } from "./state.ts";
 import { agePilote, creerJeune, identite, mesPilotesIds, noteGlobale, type EtatPilote } from "./equipe.ts";
+import { suspensionsRivaux } from "./reglement.ts";
 import { ajouterJours, choisir, dateLongue, ecrire, entre, hasard, m$, poster } from "./outils.ts";
 
 const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x));
@@ -261,12 +262,18 @@ export function verifierAbsences(c: Carriere): void {
     rendreLeVolant(c);
     poster(c, "Médecin de l'équipe", `${nom} est de retour`, `${nom} est rétabli et reprend son volant pour ce Grand Prix.`);
   }
+  suspensionsRivaux(c);
   if (c.absence) return;
   const titulaires = mesPilotesIds(c);
   let absent: string | null = null;
   let duree = 1;
   let raison = "";
-  if (c.blessure && titulaires.includes(c.blessure.pilote)) {
+  const suspendu = titulaires.find((id) => c.suspensions?.includes(id));
+  if (suspendu) {
+    absent = suspendu;
+    raison = "suspendu (12 points sur son permis)";
+    c.suspensions = (c.suspensions ?? []).filter((x) => x !== suspendu);
+  } else if (c.blessure && titulaires.includes(c.blessure.pilote)) {
     absent = c.blessure.pilote;
     duree = c.blessure.duree;
     raison = "blessé lors de son accident";
