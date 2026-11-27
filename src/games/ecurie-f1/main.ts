@@ -68,6 +68,8 @@ import {
 } from "./usine.ts";
 import { EMPLACEMENTS_SPONSORS, texteObjectif } from "./argent.ts";
 import { dateCourte, dateLongue, joursEntre, m$ } from "./outils.ts";
+import { texteConfiance, texteReputation } from "./direction.ts";
+import { appliquerReponse, questionsApresGP, questionsAvantGP, revueDePresse, type Question } from "./presse.ts";
 import {
   COUT_ACADEMIE,
   PLACES_ACADEMIE,
@@ -98,6 +100,7 @@ interface WeekEnd {
   qualif: Chrono[];
   gommes: Record<string, Gomme>;
   opts: OptionsCourse;
+  presse?: boolean;
 }
 let we: WeekEnd | null = null;
 
@@ -218,7 +221,7 @@ function ecranQG(s: Section = section): void {
   const c = carriere!;
   const e = eq(c.ecurie);
   const nonLus = c.messages.filter((m) => !m.lu).length;
-  const libelle = saisonFinie(c) ? "Bilan de saison ▶" : auWeekEnd(c) ? "Week-end de course ▶" : "Continuer ▶";
+  const libelle = c.licencie ? "Choisis ta nouvelle écurie ✉️" : saisonFinie(c) ? "Bilan de saison ▶" : auWeekEnd(c) ? "Week-end de course ▶" : "Continuer ▶";
   const contenu =
     s === "accueil" ? vueAccueil(c) : s === "messages" ? vueMessages(c) : s === "ecurie" ? vueEcurie(c) : s === "usine" ? vueUsine(c) : s === "finances" ? vueFinances(c) : vueClassements(c);
   const menu: [Section, string, string][] = [
@@ -245,8 +248,9 @@ function ecranQG(s: Section = section): void {
   toast = "";
 
   app.querySelector('[data-act="continuer"]')!.addEventListener("click", () => {
+    if (c.licencie) return ecranQG("messages");
     if (saisonFinie(c)) return ecranQG("accueil");
-    if (auWeekEnd(c)) return ecranQualifs();
+    if (auWeekEnd(c)) return lancerWeekEnd();
     const arret = continuer(c);
     if (arret === "message") {
       toast = "📩 Nouveau message important";
@@ -345,7 +349,12 @@ function vueAccueil(c: Carriere): string {
 
   return `
     ${bloc}
+    ${c.licencie ? `<div class="toast">Tu as été renvoyé. Les offres des autres écuries t'attendent dans la messagerie.</div>` : ""}
     <div class="grille-accueil">
+      <section class="panneau"><h3>Direction <small>objectif : P${c.objectifRang} chez les constructeurs</small></h3>
+        <div class="ligne-moral"><span>Confiance du propriétaire : <b>${texteConfiance(c.confiance)}</b></span>${barre(c.confiance, 0, 100, c.confiance < 25 ? "#e8312f" : c.confiance < 45 ? "#f5a623" : "#3cb043")}</div>
+        <p class="sous">Ta réputation : <b>${texteReputation(c.reputation)}</b> (${Math.round(c.reputation)}/100). Elle attire les offres des grosses écuries.${c.annonce ? ` Promesse faite à la presse : ${c.annonce === "victoire" ? "la victoire" : c.annonce === "podium" ? "un podium" : "des points"}.` : ""}</p>
+      </section>
       <section class="panneau"><h3>Classement <small>P${rangE + 1} · ${ecuries[rangE].points} pts</small></h3><div class="mes-pilotes">${cartesPilotes}</div></section>
       <section class="panneau"><h3>Hiérarchie estimée <small>écart au tour, circuit neutre</small></h3><ol class="hierarchie">${lignesH}</ol></section>
       <section class="panneau"><h3>À l'usine</h3><ul class="projets-mini">${projets}</ul><button class="btn-sec" data-s="usine">Aller à l'usine</button></section>
@@ -782,7 +791,7 @@ function brancherVue(c: Carriere): void {
     we = null;
     ecranQG("messages");
   });
-  clic('[data-act="weekend"]', () => ecranQualifs());
+  clic('[data-act="weekend"]', () => lancerWeekEnd());
   clic('[data-act="reset"]', () => {
     if (confirm("Recommencer une carrière ? La partie en cours sera effacée.")) ecranChoixEcurie();
   });
@@ -796,6 +805,7 @@ function brancherVue(c: Carriere): void {
   });
   clic("[data-action]", (b) => {
     agir(c, Number(b.dataset.mid), b.dataset.action!);
+    if (b.dataset.action!.startsWith("poste:")) we = null;
     ecranQG("messages");
   });
   clic(".btn-dev", (b) => {
@@ -831,6 +841,54 @@ function brancherVue(c: Carriere): void {
     onglet = b.dataset.o as typeof onglet;
     ecranQG("classements");
   });
+}
+
+// ——— Conférences de presse ———
+
+function ecranPresse(titre: string, questions: Question[], suite: () => void): void {
+  stopAnimation();
+  const c = carriere!;
+  let i = 0;
+  const titres: string[] = [];
+  const rendre = (): void => {
+    if (i >= questions.length) {
+      revueDePresse(c, titres);
+      sauver(c);
+      suite();
+      return;
+    }
+    const q = questions[i];
+    app.innerHTML = `
+      <section class="presse" style="--eq:${eq(c.ecurie).couleur}">
+        <header class="bandeau"><div><h1>🎤 ${titre}</h1><p>Question ${i + 1} sur ${questions.length}</p></div></header>
+        <div class="question"><small>${q.journaliste}</small><p>« ${q.texte} »</p></div>
+        <div class="reponses">${q.reponses.map((r, k) => `<button data-r="${k}">${r.texte}</button>`).join("")}</div>
+        <button class="btn-lien" data-passer>Laisser l'attaché de presse répondre à ma place</button>
+      </section>`;
+    app.querySelectorAll<HTMLButtonElement>("[data-r]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const r = q.reponses[Number(b.dataset.r)];
+        appliquerReponse(c, r);
+        titres.push(r.titre);
+        i++;
+        rendre();
+      }),
+    );
+    app.querySelector("[data-passer]")!.addEventListener("click", () => {
+      i = questions.length;
+      rendre();
+    });
+    window.scrollTo(0, 0);
+  };
+  rendre();
+}
+
+function lancerWeekEnd(): void {
+  const c = carriere!;
+  const w = preparerWeekEnd(c);
+  if (w.presse) return ecranQualifs();
+  w.presse = true;
+  ecranPresse("Conférence d'avant-course", questionsAvantGP(c), ecranQualifs);
 }
 
 // ——— Qualifications ———
@@ -1190,9 +1248,9 @@ function ecranResultats(gp: GrandPrix, lignes: Ligne[], pole: string, record: { 
       </div>
       <p class="sous">Pole : ${pil(pole).nom}${record ? ` · Meilleur tour : ${pil(record.pilote).nom} en ${formatTour(record.temps)}` : ""}</p>
       <div class="tableau"><table><thead><tr><th>#</th><th>Pilote</th><th class="disc">Écurie</th><th>Écart</th><th>Pts</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <button class="btn-go" data-act="qg">Retour au QG ▶</button>
+      <button class="btn-go" data-act="qg">Conférence de presse ▶</button>
     </section>`;
-  app.querySelector('[data-act="qg"]')!.addEventListener("click", () => ecranQG());
+  app.querySelector('[data-act="qg"]')!.addEventListener("click", () => ecranPresse("Conférence d'après-course", questionsApresGP(c, lignes), () => ecranQG("accueil")));
   window.scrollTo(0, 0);
 }
 
