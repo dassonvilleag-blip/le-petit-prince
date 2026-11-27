@@ -126,7 +126,7 @@ export function changerEcurie(c: Carriere, id: string): void {
   c.alerteTresorerie = false;
   c.alerteContrats = false;
   fixerObjectif(c);
-  for (const m of c.messages) if (m.actions && !m.fait) m.fait = "Sans objet";
+  for (const m of c.messages) if (m.actions && !m.fait) m.fait = m.actions.some((a) => a.code === `poste:${id}:oui`) ? "Poste accepté" : "Sans objet";
   poster(c, "Le propriétaire", `Bienvenue chez ${ECURIE_PAR_ID.get(id)!.nom}`, `Après ${avant}, te voilà à la tête de ${ECURIE_PAR_ID.get(id)!.nom}. Objectif : finir P${c.objectifRang} chez les constructeurs.`, { important: true });
 }
 

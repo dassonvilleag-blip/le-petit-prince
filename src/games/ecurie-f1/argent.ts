@@ -41,7 +41,8 @@ export function genererSponsor(c: Carriere, rang: number, principal: boolean): C
 }
 
 export function sponsorsInitiaux(c: Carriere, rang: number): void {
-  c.sponsors = [genererSponsor(c, rang, true), genererSponsor(c, rang, false), genererSponsor(c, rang, false)];
+  // un emplacement reste libre : les premières offres arrivent dans les semaines qui suivent
+  c.sponsors = [genererSponsor(c, rang, true), genererSponsor(c, rang, false)];
 }
 
 // ——— Flux mensuels ———
