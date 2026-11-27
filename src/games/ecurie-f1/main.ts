@@ -2,7 +2,7 @@
 // la course, la piste est redessinée à chaque image et le reste (classement,
 // panneaux des pilotes, fil des événements) cinq fois par seconde.
 
-import { CALENDRIER, ECURIES, ECURIE_PAR_ID, PILOTE_PAR_ID, ecurieDuPilote, type GrandPrix } from "./data.ts";
+import { CALENDRIER, ECURIES, ECURIE_PAR_ID, PIECES, PILOTE_PAR_ID, PLAFOND, PRIMES, PROFILS, SALAIRES, ecurieDuPilote, type GrandPrix, type Piece } from "./data.ts";
 import {
   GOMMES,
   SECS,
@@ -22,21 +22,51 @@ import {
   type Gomme,
   type Ligne,
   type Mode,
+  type Perf,
 } from "./sim.ts";
 import { pointA, trace } from "./circuits.ts";
 import {
+  agir,
+  auWeekEnd,
   charger,
   classementEcuries,
   classementPilotes,
+  continuer,
+  dateGP,
   effacer,
   enregistrerCourse,
   graineGP,
   nouvelleCarriere,
+  rangsActuels,
   saisonFinie,
   saisonSuivante,
   sauver,
   type Carriere,
 } from "./state.ts";
+import {
+  AMBITIONS,
+  EFFORTS,
+  INSTALLATIONS,
+  annulerProjet,
+  coutInstallation,
+  dureeInstallation,
+  emplacements,
+  heuresMax,
+  heuresParSemaine,
+  lancerChantier,
+  lancerProjet,
+  notesVoiture,
+  perfEquipe,
+  perfPour,
+  peutLancer,
+  rangPiece,
+  semainesRestantes,
+  vitesseProjets,
+  type Ambition,
+  type Installation,
+} from "./usine.ts";
+import { EMPLACEMENTS_SPONSORS, texteObjectif } from "./argent.ts";
+import { dateCourte, dateLongue, joursEntre, m$ } from "./outils.ts";
 
 const app = document.getElementById("app")!;
 let carriere: Carriere | null = charger();
@@ -48,6 +78,7 @@ interface WeekEnd {
   prevision: string;
   qualif: Chrono[];
   gommes: Record<string, Gomme>;
+  perf: Perf;
 }
 let we: WeekEnd | null = null;
 
@@ -133,29 +164,90 @@ function ecranChoixEcurie(): void {
   );
 }
 
-// ——— QG ———
+// ——— Le bureau (façon FM) ———
 
+type Section = "accueil" | "messages" | "usine" | "finances" | "classements";
+let section: Section = "accueil";
 let onglet: "pilotes" | "ecuries" | "calendrier" = "pilotes";
+let messageOuvert: number | null = null;
+let pieceOuverte: Piece | null = null;
+let toast = "";
 
 function preparerWeekEnd(c: Carriere): WeekEnd {
   const gp = CALENDRIER[c.gpIndex];
-  if (we && we.gp === gp) return we;
+  if (we && we.gp === gp) {
+    if (!we.qualif.length) we.perf = perfPour(c, gp); // les évolutions arrivées depuis comptent
+    return we;
+  }
   const meteo = tirerMeteo(gp, creerRng(graineGP(c, 1)));
-  we = { gp, meteo, prevision: prevision(meteo, gp.tours), qualif: [], gommes: {} };
+  we = { gp, meteo, prevision: prevision(meteo, gp.tours), qualif: [], gommes: {}, perf: perfPour(c, gp) };
   return we;
 }
 
-function ecranQG(): void {
+function barre(val: number, min: number, max: number, couleur = "var(--eq)"): string {
+  const pc = Math.max(2, Math.min(100, ((val - min) / (max - min)) * 100));
+  return `<span class="barre"><i style="width:${pc}%;background:${couleur}"></i></span>`;
+}
+
+function rangTexte(r: number): string {
+  return r === 1 ? "1ᵉʳ" : `${r}ᵉ`;
+}
+
+function ecranQG(s: Section = section): void {
   stopAnimation();
+  section = s;
   const c = carriere!;
+  const e = eq(c.ecurie);
+  const nonLus = c.messages.filter((m) => !m.lu).length;
+  const libelle = saisonFinie(c) ? "Bilan de saison ▶" : auWeekEnd(c) ? "Week-end de course ▶" : "Continuer ▶";
+  const contenu =
+    s === "accueil" ? vueAccueil(c) : s === "messages" ? vueMessages(c) : s === "usine" ? vueUsine(c) : s === "finances" ? vueFinances(c) : vueClassements(c);
+  const menu: [Section, string, string][] = [
+    ["accueil", "🏠", "Accueil"],
+    ["messages", "✉️", "Messages"],
+    ["usine", "🔧", "Usine"],
+    ["finances", "💰", "Finances"],
+    ["classements", "🏆", "Classements"],
+  ];
+  app.innerHTML = `
+    <section class="bureau" style="--eq:${e.couleur};--eq2:${e.lisere}">
+      <header class="tete-bureau">
+        <div class="tb-ecurie"><b>${e.nom}</b><small>${dateLongue(c.date)}</small></div>
+        <div class="tb-argent"><small>Trésorerie</small><b class="${c.tresorerie < 0 ? "neg" : ""}">${m$(c.tresorerie)}</b></div>
+        <button class="btn-continuer" data-act="continuer">${libelle}</button>
+      </header>
+      ${toast ? `<div class="toast">${toast}</div>` : ""}
+      <nav class="menu">${menu
+        .map(([id, ico, nom]) => `<button data-s="${id}" class="${s === id ? "actif" : ""}"><span>${ico}</span>${nom}${id === "messages" && nonLus ? `<em>${nonLus}</em>` : ""}</button>`)
+        .join("")}</nav>
+      <div class="contenu">${contenu}</div>
+    </section>`;
+  toast = "";
+
+  app.querySelector('[data-act="continuer"]')!.addEventListener("click", () => {
+    if (saisonFinie(c)) return ecranQG("accueil");
+    if (auWeekEnd(c)) return ecranQualifs();
+    const arret = continuer(c);
+    if (arret === "message") {
+      toast = "📩 Nouveau message important";
+      messageOuvert = c.messages.find((m) => m.important && !m.lu)?.id ?? null;
+      ecranQG("messages");
+    } else ecranQG("accueil");
+  });
+  app.querySelectorAll<HTMLButtonElement>("[data-s]").forEach((b) => b.addEventListener("click", () => ecranQG(b.dataset.s as Section)));
+  brancherVue(c);
+  window.scrollTo(0, 0);
+}
+
+// ——— Accueil ———
+
+function vueAccueil(c: Carriere): string {
   const e = eq(c.ecurie);
   const pilotes = classementPilotes(c);
   const ecuries = classementEcuries(c);
   const rangE = ecuries.findIndex((x) => x.ecurie === c.ecurie);
-  const fin = saisonFinie(c);
-
   let bloc: string;
-  if (fin) {
+  if (saisonFinie(c)) {
     const champion = pilotes[0];
     bloc = `
       <section class="carte-gp fin-saison">
@@ -163,54 +255,46 @@ function ecranQG(): void {
         <p>Champion du monde : <b>${pil(champion.pilote).pays} ${pil(champion.pilote).nom}</b> (${eq(champion.ecurie).nom}, ${champion.points} pts)</p>
         <p>Champion constructeurs : <b>${eq(ecuries[0].ecurie).nom}</b></p>
         <p>${e.nom} termine <b>P${rangE + 1}</b> avec ${ecuries[rangE].points} points.</p>
-        <button class="btn-go" data-act="suivante">Saison ${c.annee + 1} ▶</button>
+        <button class="btn-go" data-act="suivante">Passer à la saison ${c.annee + 1} ▶</button>
       </section>`;
   } else {
     const w = preparerWeekEnd(c);
     const gp = w.gp;
+    const [wp, wa, wm] = PROFILS[gp.id];
+    const jours = joursEntre(c.date, dateGP(c, c.gpIndex));
+    const rangsGP = ECURIES.map((x) => ({ id: x.id, v: w.perf[x.id].voiture })).sort((a, b) => b.v - a.v);
+    const notreRang = rangsGP.findIndex((x) => x.id === c.ecurie) + 1;
     bloc = `
       <section class="carte-gp">
         <div class="cg-tete"><span class="drapeau">${gp.pays}</span>
-          <div><h2>${gp.nom}</h2><p>${gp.lieu} · ${dateFr(gp.date)} · manche ${c.gpIndex + 1}/${CALENDRIER.length}</p></div>
+          <div><h2>${gp.nom}</h2><p>${gp.lieu} · ${dateFr(dateGP(c, c.gpIndex))} · manche ${c.gpIndex + 1}/${CALENDRIER.length}${jours > 0 ? ` · dans ${jours} jour${jours > 1 ? "s" : ""}` : ""}</p></div>
         </div>
         <ul class="fiche">
           <li><span>Tours</span><b>${gp.tours}</b></li>
           <li><span>Dépassements</span><b>${niveau(gp.depassement, 0.3, 0.6, ["difficiles", "possibles", "faciles"])}</b></li>
           <li><span>Usure des pneus</span><b>${niveau(gp.usure, 0.9, 1.15, ["faible", "moyenne", "forte"])}</b></li>
           <li><span>Arrêt au stand</span><b>~${gp.pertePit} s perdues</b></li>
+          <li class="large"><span>Ce qui compte ici</span>
+            <div class="profil">
+              <div>Moteur ${barre(wp, 0, 0.6, "#e8312f")}</div>
+              <div>Aéro ${barre(wa, 0, 0.6, "#3c8ce7")}</div>
+              <div>Mécanique ${barre(wm, 0, 0.6, "#3cb043")}</div>
+            </div>
+            <b>Sur ce tracé, notre voiture devrait être la ${notreRang}ᵉ plus rapide</b></li>
           <li class="large"><span>Météo</span><b>${w.prevision}</b></li>
         </ul>
-        <button class="btn-go" data-act="qualifs">Qualifications ▶</button>
+        ${auWeekEnd(c) ? `<button class="btn-go" data-act="weekend">Week-end de course ▶</button>` : ""}
       </section>`;
   }
 
-  const lignesPilotes = pilotes
-    .map((r, i) => {
-      const p = pil(r.pilote);
-      const moi = r.ecurie === c.ecurie ? " moi" : "";
-      return `<tr class="${moi}"><td>${i + 1}</td><td><i class="trait" style="--eq:${eq(r.ecurie).couleur}"></i>${p.pays} ${p.nom}</td><td class="disc">${eq(r.ecurie).nom}</td><td>${r.victoires || ""}</td><td><b>${r.points}</b></td></tr>`;
-    })
-    .join("");
-  const lignesEcuries = ecuries
+  const hierarchie = ECURIES.map((x) => ({ id: x.id, v: perfEquipe(c, x.id).voiture })).sort((a, b) => b.v - a.v);
+  const max = hierarchie[0].v;
+  const lignesH = hierarchie
     .map(
-      (r, i) =>
-        `<tr class="${r.ecurie === c.ecurie ? "moi" : ""}"><td>${i + 1}</td><td><i class="trait" style="--eq:${eq(r.ecurie).couleur}"></i>${eq(r.ecurie).nom}</td><td>${r.victoires || ""}</td><td><b>${r.points}</b></td></tr>`,
+      (h, i) =>
+        `<li class="${h.id === c.ecurie ? "moi" : ""}"><span class="pos">${i + 1}</span><span class="nom"><i class="trait" style="--eq:${eq(h.id).couleur}"></i>${eq(h.id).nom}</span>${barre(h.v, max - 12, max, eq(h.id).couleur)}<span class="ecart">${i ? `+${((max - h.v) * 0.06).toFixed(2)} s` : "réf."}</span></li>`,
     )
     .join("");
-  const lignesCal = CALENDRIER.map((gp, i) => {
-    const r = c.resultats[i];
-    const vainqueur = r?.lignes.find((l) => l.position === 1);
-    const miens = r?.lignes.filter((l) => l.ecurie === c.ecurie).map((l) => (l.position ? `P${l.position}` : "Ab.")).join(" · ");
-    const etat = r ? `${pil(vainqueur!.pilote).code} <span class="disc">· vous : ${miens}</span>` : i === c.gpIndex ? "<b>à venir</b>" : dateFr(gp.date);
-    return `<tr class="${i === c.gpIndex ? "moi" : ""}"><td>${i + 1}</td><td>${gp.pays} ${gp.lieu}</td><td>${etat}</td></tr>`;
-  }).join("");
-
-  const tableau =
-    onglet === "pilotes"
-      ? `<table><thead><tr><th>#</th><th>Pilote</th><th class="disc">Écurie</th><th>V</th><th>Pts</th></tr></thead><tbody>${lignesPilotes}</tbody></table>`
-      : onglet === "ecuries"
-        ? `<table><thead><tr><th>#</th><th>Écurie</th><th>V</th><th>Pts</th></tr></thead><tbody>${lignesEcuries}</tbody></table>`
-        : `<table><thead><tr><th>#</th><th>Grand Prix</th><th>Vainqueur</th></tr></thead><tbody>${lignesCal}</tbody></table>`;
 
   const cartesPilotes = mesPilotes(c)
     .map((id) => {
@@ -223,46 +307,289 @@ function ecranQG(): void {
     })
     .join("");
 
+  const projets = c.projets.length
+    ? c.projets
+        .map((p) => `<li><span>${PIECES.find((x) => x.id === p.piece)!.nom} · ${AMBITIONS[p.ambition].nom}</span>${barre(p.progression, 0, 1)}<small>${semainesRestantes(c, p)} sem.</small></li>`)
+        .join("")
+    : `<li class="vide">Aucun projet en cours : l'usine tourne à vide !</li>`;
+
+  const derniers = c.messages
+    .slice(0, 4)
+    .map((m) => `<li class="${m.lu ? "" : "nonlu"}" data-m="${m.id}"><small>${dateCourte(m.date)} · ${m.de}</small>${m.sujet}</li>`)
+    .join("");
+
   const palmares = c.palmares.length
-    ? `<section class="palmares"><h3>Palmarès</h3>${c.palmares
-        .map((s) => `<p>${s.annee} : ${e.nom} P${s.rangEcurie} (${s.pointsEcurie} pts) · champion ${pil(s.champion).nom}</p>`)
-        .join("")}</section>`
+    ? `<section class="panneau"><h3>Palmarès</h3>${c.palmares.map((s) => `<p>${s.annee} : ${e.nom} P${s.rangEcurie} (${s.pointsEcurie} pts) · champion ${pil(s.champion).nom}</p>`).join("")}</section>`
     : "";
 
-  app.innerHTML = `
-    <section class="qg" style="--eq:${e.couleur};--eq2:${e.lisere}">
-      <header class="bandeau">
-        <div><h1>${e.nom}</h1><p>Saison ${c.annee} · moteur ${e.moteur}</p></div>
-        <div class="rang"><b>P${rangE + 1}</b><small>${ecuries[rangE].points} pts</small></div>
-      </header>
-      ${bloc}
-      <section class="mes-pilotes">${cartesPilotes}</section>
-      <nav class="onglets">
-        <button data-o="pilotes" class="${onglet === "pilotes" ? "actif" : ""}">Pilotes</button>
-        <button data-o="ecuries" class="${onglet === "ecuries" ? "actif" : ""}">Constructeurs</button>
-        <button data-o="calendrier" class="${onglet === "calendrier" ? "actif" : ""}">Calendrier</button>
-      </nav>
-      <div class="tableau">${tableau}</div>
-      ${palmares}
-      <button class="btn-lien" data-act="reset">Recommencer une carrière</button>
-    </section>`;
+  return `
+    ${bloc}
+    <div class="grille-accueil">
+      <section class="panneau"><h3>Classement <small>P${rangE + 1} · ${ecuries[rangE].points} pts</small></h3><div class="mes-pilotes">${cartesPilotes}</div></section>
+      <section class="panneau"><h3>Hiérarchie estimée <small>écart au tour, circuit neutre</small></h3><ol class="hierarchie">${lignesH}</ol></section>
+      <section class="panneau"><h3>À l'usine</h3><ul class="projets-mini">${projets}</ul><button class="btn-sec" data-s="usine">Aller à l'usine</button></section>
+      <section class="panneau"><h3>Derniers messages</h3><ul class="messages-mini">${derniers}</ul></section>
+    </div>
+    ${palmares}
+    <button class="btn-lien" data-act="reset">Recommencer une carrière</button>`;
+}
 
-  app.querySelector('[data-act="qualifs"]')?.addEventListener("click", ecranQualifs);
-  app.querySelector('[data-act="suivante"]')?.addEventListener("click", () => {
+// ——— Messages ———
+
+function vueMessages(c: Carriere): string {
+  if (!c.messages.length) return `<p class="sous">Aucun message.</p>`;
+  return `<ul class="boite">${c.messages
+    .map((m) => {
+      const ouvert = m.id === messageOuvert;
+      const actions =
+        m.actions && !m.fait
+          ? `<div class="actions">${m.actions.map((a) => `<button class="${a === m.actions![0] ? "btn-oui" : "btn-non"}" data-action="${a.code}" data-mid="${m.id}">${a.label}</button>`).join("")}</div>`
+          : m.fait
+            ? `<p class="fait">${m.fait}</p>`
+            : "";
+      return `<li class="${m.lu ? "" : "nonlu"} ${ouvert ? "ouvert" : ""} ${m.important ? "imp" : ""}">
+        <button class="m-tete" data-m="${m.id}"><span class="m-de">${m.de}</span><span class="m-sujet">${m.sujet}</span><span class="m-date">${dateCourte(m.date)}</span>${m.actions && !m.fait ? '<em class="a-repondre">à traiter</em>' : ""}</button>
+        ${ouvert ? `<div class="m-corps">${m.corps.split("\n").map((l) => `<p>${l}</p>`).join("")}${actions}</div>` : ""}
+      </li>`;
+    })
+    .join("")}</ul>`;
+}
+
+// ——— Usine ———
+
+function vueUsine(c: Carriere): string {
+  const n = notesVoiture(c, c.ecurie);
+  const rangs = rangsActuels(c);
+  const rang = rangs[c.ecurie];
+  const ATR = heuresParSemaine(rang);
+  const lignesPieces = PIECES.map((x) => {
+    const v = c.pieces[c.ecurie][x.id];
+    const meilleur = Math.max(...ECURIES.map((e) => c.pieces[e.id][x.id]));
+    const r = rangPiece(c, x.id, c.ecurie);
+    const enCours = c.projets.find((p) => p.piece === x.id);
+    const ouvert = pieceOuverte === x.id && !enCours;
+    const choix = ouvert
+      ? `<div class="ambitions">${(Object.keys(AMBITIONS) as Ambition[])
+          .map((a) => {
+            const A = AMBITIONS[a];
+            const refus = peutLancer(c, x.id, a);
+            const sem = Math.ceil(A.semaines / vitesseProjets(c));
+            return `<button class="ambition" data-lancer="${a}" data-piece="${x.id}" ${refus ? "disabled" : ""}>
+              <b>${A.nom}</b>
+              <span>${m$(A.cout)} · ${sem} sem.${x.famille === "aero" ? ` · ${A.heures} h souff.` : ""}</span>
+              <span>Gain espéré +${A.gain[0]} à +${A.gain[1]} · risque ${Math.round(A.flop * 100)} %</span>
+              ${refus ? `<small>${refus}</small>` : ""}
+            </button>`;
+          })
+          .join("")}</div>`
+      : "";
+    return `<li class="piece ${ouvert ? "ouvert" : ""}">
+      <div class="p-ligne">
+        <div class="p-nom"><b>${x.nom}</b><small>${x.aide}</small></div>
+        <div class="p-note">${barre(v, 40, Math.max(100, meilleur))}<span>${v.toFixed(1)} · <em>${rangTexte(r)}</em></span></div>
+        ${enCours ? `<span class="p-encours">en cours…</span>` : `<button class="btn-dev" data-piece="${x.id}">${ouvert ? "Fermer" : "Développer"}</button>`}
+      </div>
+      ${choix}
+    </li>`;
+  }).join("");
+
+  const projets = c.projets.length
+    ? c.projets
+        .map(
+          (p) =>
+            `<li><span><b>${PIECES.find((x) => x.id === p.piece)!.nom}</b> · ${AMBITIONS[p.ambition].nom}</span>${barre(p.progression, 0, 1)}<small>${semainesRestantes(c, p)} sem.</small><button class="btn-x" data-annuler="${p.id}" title="Abandonner le projet (sans remboursement)">✕</button></li>`,
+        )
+        .join("")
+    : `<li class="vide">Aucun projet en cours.</li>`;
+
+  const installations = (Object.keys(INSTALLATIONS) as Installation[])
+    .map((t) => {
+      const niv = c.installations[t];
+      const chantier = c.chantier?.type === t;
+      return `<li><div><b>${INSTALLATIONS[t].nom}</b><small>${INSTALLATIONS[t].effet}</small></div>
+        <span class="niveau">${"●".repeat(niv)}${"○".repeat(5 - niv)}</span>
+        ${chantier ? `<small>travaux : ${Math.ceil(c.chantier!.reste)} sem.</small>` : niv < 5 ? `<button class="btn-sec petit" data-chantier="${t}" ${c.chantier ? "disabled" : ""}>Niveau ${niv + 1} · ${m$(coutInstallation(niv))} · ${dureeInstallation(niv)} sem.</button>` : "<small>max</small>"}</li>`;
+    })
+    .join("");
+
+  return `
+    <section class="panneau">
+      <h3>La voiture <small>moteur ${eq(c.ecurie).moteur} : puissance ${n.puissance.toFixed(1)} · fiabilité ${n.fiabilite.toFixed(0)}</small></h3>
+      <p class="sous">Clique sur « Développer » pour lancer un projet. La note et le rang comparent nos pièces à celles des 10 autres écuries.</p>
+      <ul class="pieces">${lignesPieces}</ul>
+    </section>
+    <div class="grille-accueil">
+      <section class="panneau">
+        <h3>Projets en cours <small>${c.projets.length}/${emplacements(c)} bureaux d'études</small></h3>
+        <ul class="projets-mini">${projets}</ul>
+      </section>
+      <section class="panneau">
+        <h3>Soufflerie</h3>
+        <p class="gros">${Math.floor(c.heures)} h <small>disponibles (max ${Math.floor(heuresMax(rang))} h)</small></p>
+        <p class="sous">La FIA nous donne ${ATR.toFixed(0)} h par semaine. Règle de la soufflerie : plus on est haut au championnat, moins on a d'heures (P1 : 70 %, P11 : 120 %).</p>
+      </section>
+      <section class="panneau">
+        <h3>Voiture ${c.annee + 1}</h3>
+        <p class="sous">Part des ingénieurs qui travaillent déjà sur la voiture de l'an prochain. Plus elle est haute, plus les projets actuels sont lents, mais plus la prochaine voiture sera bonne.</p>
+        <div class="efforts">${EFFORTS.map((x) => `<button data-effort="${x}" class="${c.effortFutur === x ? "actif" : ""}">${x * 100} %</button>`).join("")}</div>
+        <p class="sous">Avance accumulée : +${Math.min(6, (c.futur[c.ecurie] ?? 0) * 0.18).toFixed(1)} sur la voiture ${c.annee + 1}</p>
+      </section>
+      <section class="panneau">
+        <h3>Installations <small>hors plafond budgétaire</small></h3>
+        <ul class="installations">${installations}</ul>
+      </section>
+    </div>`;
+}
+
+// ——— Finances ———
+
+function vueFinances(c: Carriere): string {
+  const parCat = new Map<string, number>();
+  for (const j of c.journal) parCat.set(j.categorie, (parCat.get(j.categorie) ?? 0) + j.montant);
+  const lignesCat = [...parCat.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([cat, v]) => `<tr><td>${cat}</td><td class="${v < 0 ? "neg" : "pos"}">${m$(v, true)}</td></tr>`)
+    .join("");
+  const sponsors = c.sponsors
+    .map(
+      (s) => `<li><div><b>${s.nom}</b> <small>${s.principal ? "sponsor principal" : "partenaire"} · ${s.secteur}</small>
+        <small>${m$(s.valeur)}/an jusqu'à fin ${s.fin} · bonus ${m$(s.bonusPodium)} par podium</small>
+        <small>Objectif : ${texteObjectif(s)}</small></div>
+        <div class="satisf"><small>Satisfaction</small>${barre(s.satisfaction, 0, 100, s.satisfaction < 30 ? "#e8312f" : s.satisfaction < 55 ? "#f5a623" : "#3cb043")}</div></li>`,
+    )
+    .join("");
+  const libres = EMPLACEMENTS_SPONSORS - c.sponsors.length;
+  const derniers = [...c.journal]
+    .slice(-14)
+    .reverse()
+    .map((j) => `<tr><td>${dateCourte(j.date)}</td><td>${j.libelle}${j.plafond ? ' <small class="plaf">plafond</small>' : ""}</td><td class="${j.montant < 0 ? "neg" : "pos"}">${m$(j.montant, true)}</td></tr>`)
+    .join("");
+  const salaires = mesPilotes(c)
+    .map((id) => `<li>${pil(id).nom} <b>${m$(SALAIRES[id] ?? 3)}/an</b></li>`)
+    .join("");
+  const pcPlafond = (c.depensesPlafond / PLAFOND) * 100;
+  return `
+    <div class="grille-accueil">
+      <section class="panneau">
+        <h3>Trésorerie</h3>
+        <p class="gros ${c.tresorerie < 0 ? "neg" : ""}">${m$(c.tresorerie)}</p>
+        <h3>Plafond budgétaire ${c.annee}</h3>
+        <p>${m$(c.depensesPlafond)} dépensés sur ${PLAFOND} M$ (${pcPlafond.toFixed(0)} %)</p>
+        ${barre(c.depensesPlafond, 0, PLAFOND, pcPlafond > 90 ? "#e8312f" : "var(--eq)")}
+        <p class="sous">Au-delà du plafond : amende de la FIA égale à deux fois le dépassement.</p>
+      </section>
+      <section class="panneau">
+        <h3>Sponsors <small>${c.sponsors.length}/${EMPLACEMENTS_SPONSORS}</small></h3>
+        <ul class="sponsors">${sponsors}${libres > 0 ? `<li class="vide">${libres} emplacement${libres > 1 ? "s" : ""} libre${libres > 1 ? "s" : ""} : les offres arrivent dans la messagerie.</li>` : ""}</ul>
+      </section>
+      <section class="panneau">
+        <h3>Bilan de la saison par poste</h3>
+        <table class="compta">${lignesCat || '<tr><td class="vide">Rien encore.</td></tr>'}</table>
+      </section>
+      <section class="panneau">
+        <h3>Salaires des pilotes <small>hors plafond</small></h3>
+        <ul class="simple">${salaires}</ul>
+        <h3>Primes FOM</h3>
+        <p class="sous">${m$(PRIMES[c.rangPrecedent - 1])} cette saison (P${c.rangPrecedent} l'an dernier), versés chaque mois.</p>
+      </section>
+    </div>
+    <section class="panneau"><h3>Dernières opérations</h3><table class="compta">${derniers}</table></section>`;
+}
+
+// ——— Classements ———
+
+function vueClassements(c: Carriere): string {
+  const pilotes = classementPilotes(c);
+  const ecuries = classementEcuries(c);
+  const lignesPilotes = pilotes
+    .map((r, i) => {
+      const p = pil(r.pilote);
+      return `<tr class="${r.ecurie === c.ecurie ? "moi" : ""}"><td>${i + 1}</td><td><i class="trait" style="--eq:${eq(r.ecurie).couleur}"></i>${p.pays} ${p.nom}</td><td class="disc">${eq(r.ecurie).nom}</td><td>${r.victoires || ""}</td><td><b>${r.points}</b></td></tr>`;
+    })
+    .join("");
+  const lignesEcuries = ecuries
+    .map((r, i) => `<tr class="${r.ecurie === c.ecurie ? "moi" : ""}"><td>${i + 1}</td><td><i class="trait" style="--eq:${eq(r.ecurie).couleur}"></i>${eq(r.ecurie).nom}</td><td>${r.victoires || ""}</td><td><b>${r.points}</b></td></tr>`)
+    .join("");
+  const lignesCal = CALENDRIER.map((gp, i) => {
+    const r = c.resultats[i];
+    const vainqueur = r?.lignes.find((l) => l.position === 1);
+    const miens = r?.lignes.filter((l) => l.ecurie === c.ecurie).map((l) => (l.position ? `P${l.position}` : "Ab.")).join(" · ");
+    const etat = r ? `${pil(vainqueur!.pilote).code} <span class="disc">· nous : ${miens}</span>` : i === c.gpIndex ? "<b>à venir</b>" : dateFr(dateGP(c, i));
+    return `<tr class="${i === c.gpIndex ? "moi" : ""}"><td>${i + 1}</td><td>${gp.pays} ${gp.lieu}</td><td>${etat}</td></tr>`;
+  }).join("");
+  const tableau =
+    onglet === "pilotes"
+      ? `<table><thead><tr><th>#</th><th>Pilote</th><th class="disc">Écurie</th><th>V</th><th>Pts</th></tr></thead><tbody>${lignesPilotes}</tbody></table>`
+      : onglet === "ecuries"
+        ? `<table><thead><tr><th>#</th><th>Écurie</th><th>V</th><th>Pts</th></tr></thead><tbody>${lignesEcuries}</tbody></table>`
+        : `<table><thead><tr><th>#</th><th>Grand Prix</th><th>Vainqueur</th></tr></thead><tbody>${lignesCal}</tbody></table>`;
+  return `
+    <nav class="onglets">
+      <button data-o="pilotes" class="${onglet === "pilotes" ? "actif" : ""}">Pilotes</button>
+      <button data-o="ecuries" class="${onglet === "ecuries" ? "actif" : ""}">Constructeurs</button>
+      <button data-o="calendrier" class="${onglet === "calendrier" ? "actif" : ""}">Calendrier</button>
+    </nav>
+    <div class="tableau">${tableau}</div>`;
+}
+
+// ——— Interactions des vues ———
+
+function brancherVue(c: Carriere): void {
+  const clic = (sel: string, f: (b: HTMLElement) => void) => app.querySelectorAll<HTMLElement>(sel).forEach((b) => b.addEventListener("click", () => f(b)));
+  clic('[data-act="suivante"]', () => {
     saisonSuivante(c);
     we = null;
-    ecranQG();
+    ecranQG("messages");
   });
-  app.querySelector('[data-act="reset"]')!.addEventListener("click", () => {
+  clic('[data-act="weekend"]', () => ecranQualifs());
+  clic('[data-act="reset"]', () => {
     if (confirm("Recommencer une carrière ? La partie en cours sera effacée.")) ecranChoixEcurie();
   });
-  app.querySelectorAll<HTMLButtonElement>("[data-o]").forEach((b) =>
-    b.addEventListener("click", () => {
-      onglet = b.dataset.o as typeof onglet;
-      ecranQG();
-    }),
-  );
-  window.scrollTo(0, 0);
+  clic("[data-m]", (b) => {
+    const id = Number(b.dataset.m);
+    messageOuvert = messageOuvert === id ? null : id;
+    const m = c.messages.find((x) => x.id === id);
+    if (m) m.lu = true;
+    sauver(c);
+    ecranQG("messages");
+  });
+  clic("[data-action]", (b) => {
+    agir(c, Number(b.dataset.mid), b.dataset.action!);
+    ecranQG("messages");
+  });
+  clic(".btn-dev", (b) => {
+    const p = b.dataset.piece as Piece;
+    pieceOuverte = pieceOuverte === p ? null : p;
+    ecranQG("usine");
+  });
+  clic("[data-lancer]", (b) => {
+    const refus = lancerProjet(c, b.dataset.piece as Piece, b.dataset.lancer as Ambition);
+    if (refus) toast = refus;
+    pieceOuverte = null;
+    sauver(c);
+    ecranQG("usine");
+  });
+  clic("[data-annuler]", (b) => {
+    if (!confirm("Abandonner ce projet ? L'argent dépensé est perdu.")) return;
+    annulerProjet(c, Number(b.dataset.annuler));
+    sauver(c);
+    ecranQG("usine");
+  });
+  clic("[data-effort]", (b) => {
+    c.effortFutur = Number(b.dataset.effort);
+    sauver(c);
+    ecranQG("usine");
+  });
+  clic("[data-chantier]", (b) => {
+    const refus = lancerChantier(c, b.dataset.chantier as Installation);
+    if (refus) toast = refus;
+    sauver(c);
+    ecranQG("usine");
+  });
+  clic("[data-o]", (b) => {
+    onglet = b.dataset.o as typeof onglet;
+    ecranQG("classements");
+  });
 }
 
 // ——— Qualifications ———
@@ -271,7 +598,7 @@ function ecranQualifs(): void {
   const c = carriere!;
   const w = preparerWeekEnd(c);
   const mouille = (w.meteo[1] ?? 0) > 0;
-  if (!w.qualif.length) w.qualif = qualifier(w.gp, creerRng(graineGP(c, 2)), mouille);
+  if (!w.qualif.length) w.qualif = qualifier(w.gp, creerRng(graineGP(c, 2)), mouille, w.perf);
   const pole = w.qualif[0].temps;
   const miens = mesPilotes(c);
   const choix: Gomme[] = mouille ? ["I", "W"] : SECS;
@@ -319,7 +646,7 @@ function ecranQualifs(): void {
     ),
   );
   app.querySelector('[data-act="depart"]')!.addEventListener("click", ecranCourse);
-  app.querySelector('[data-act="qg"]')!.addEventListener("click", ecranQG);
+  app.querySelector('[data-act="qg"]')!.addEventListener("click", () => ecranQG());
   window.scrollTo(0, 0);
 }
 
@@ -332,7 +659,7 @@ function ecranCourse(): void {
   const c = carriere!;
   const w = we!;
   const miens = mesPilotes(c);
-  const course = creerCourse(w.gp, w.qualif.map((q) => q.pilote), miens, w.gommes, w.meteo, graineGP(c, 3));
+  const course = creerCourse(w.gp, w.qualif.map((q) => q.pilote), miens, w.gommes, w.meteo, graineGP(c, 3), w.perf);
   const tr = trace(w.gp.id);
   let vitesse = 1;
   let vu = 0; // événements déjà traités
@@ -624,7 +951,7 @@ function ecranResultats(gp: GrandPrix, lignes: Ligne[], pole: string, record: { 
       <div class="tableau"><table><thead><tr><th>#</th><th>Pilote</th><th class="disc">Écurie</th><th>Écart</th><th>Pts</th></tr></thead><tbody>${rows}</tbody></table></div>
       <button class="btn-go" data-act="qg">Retour au QG ▶</button>
     </section>`;
-  app.querySelector('[data-act="qg"]')!.addEventListener("click", ecranQG);
+  app.querySelector('[data-act="qg"]')!.addEventListener("click", () => ecranQG());
   window.scrollTo(0, 0);
 }
 

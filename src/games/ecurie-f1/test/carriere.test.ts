@@ -1,0 +1,70 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { CALENDRIER, PIECES } from "../data.ts";
+import { creerCourse, creerRng, qualifier, resultat, simulerJusquAuBout, tirerMeteo } from "../sim.ts";
+import { agir, classementEcuries, continuer, enregistrerCourse, graineGP, nouvelleCarriere, saisonFinie, saisonSuivante, type Carriere } from "../state.ts";
+import { emplacements, lancerProjet, perfEquipe, perfPour } from "../usine.ts";
+import { setAlea } from "../outils.ts";
+
+function jouerSaison(c: Carriere, actif: boolean): void {
+  for (let garde = 0; garde < 400 && !saisonFinie(c); garde++) {
+    const arret = continuer(c);
+    for (const m of c.messages) if (m.actions && !m.fait) agir(c, m.id, m.actions[0].code);
+    if (actif) {
+      const tri = [...PIECES].sort((a, b) => c.pieces[c.ecurie][a.id] - c.pieces[c.ecurie][b.id]);
+      for (const p of tri) if (c.projets.length < emplacements(c) && c.tresorerie > 20) lancerProjet(c, p.id, "moyenne");
+    }
+    if (arret === "gp") {
+      const gp = CALENDRIER[c.gpIndex];
+      const rng = creerRng(graineGP(c, 1));
+      const meteo = tirerMeteo(gp, rng);
+      const perf = perfPour(c, gp);
+      const grille = qualifier(gp, rng, meteo[1] > 0, perf).map((q) => q.pilote);
+      const course = creerCourse(gp, grille, [], {}, meteo, graineGP(c, 3), perf);
+      simulerJusquAuBout(course);
+      enregistrerCourse(c, resultat(course), grille[0], course.record?.pilote ?? null);
+    }
+  }
+}
+
+test("une saison entière se joue, l'argent et le temps restent cohérents", () => {
+  setAlea(creerRng(42));
+  const c = nouvelleCarriere("williams");
+  const tresoDepart = c.tresorerie;
+  jouerSaison(c, true);
+  assert.ok(saisonFinie(c));
+  assert.equal(c.resultats.length, 24);
+  assert.ok(c.date >= "2026-12-06");
+  const rang = classementEcuries(c).findIndex((r) => r.ecurie === "williams") + 1;
+  console.log({
+    rang,
+    tresorerie: c.tresorerie.toFixed(1),
+    tresoDepart,
+    plafondConsomme: c.depensesPlafond.toFixed(1),
+    sponsors: c.sponsors.map((s) => `${s.nom} ${s.valeur} (${s.satisfaction.toFixed(0)})`),
+    messages: c.messages.length,
+    voiture: perfEquipe(c, "williams").voiture.toFixed(1),
+    mercedes: perfEquipe(c, "mercedes").voiture.toFixed(1),
+    installations: c.installations,
+  });
+  assert.ok(c.depensesPlafond > 120 && c.depensesPlafond < 260, `plafond ${c.depensesPlafond}`);
+  assert.ok(c.tresorerie > -50 && c.tresorerie < 300);
+  saisonSuivante(c);
+  assert.equal(c.annee, 2027);
+  assert.equal(c.date, "2027-01-12");
+  assert.equal(c.depensesPlafond, 0);
+});
+
+test("développer sa voiture fait vraiment la différence", () => {
+  const gains: number[] = [];
+  for (const actif of [true, false]) {
+    setAlea(creerRng(7));
+    const c = nouvelleCarriere("haas");
+    const avant = perfEquipe(c, "haas").voiture;
+    jouerSaison(c, actif);
+    gains.push(perfEquipe(c, "haas").voiture - avant);
+  }
+  console.log({ gainActif: gains[0].toFixed(2), gainPassif: gains[1].toFixed(2) });
+  assert.ok(gains[0] > gains[1] + 2, "le joueur actif progresse nettement plus");
+  assert.ok(gains[1] < 1, "sans R&D, seule la progression du motoriste joue");
+});
