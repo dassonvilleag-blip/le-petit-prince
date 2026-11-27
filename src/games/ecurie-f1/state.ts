@@ -2,10 +2,25 @@
 // Grand Prix suivant), les messages, les résultats et les classements.
 // L'usine (usine.ts) et l'argent (argent.ts) branchent leur logique ici.
 
-import { CALENDRIER, ECONOMIE, ECURIES, MOTORISTES, PILOTES, SAISON, ecurieDuPilote, type Piece } from "./data.ts";
-import type { Ligne } from "./sim.ts";
+import { CALENDRIER, ECONOMIE, ECURIES, MOTORISTES, PILOTE_PAR_ID, SAISON, type GrandPrix, type Piece, type Role } from "./data.ts";
+import type { Ligne, OptionsCourse } from "./sim.ts";
 import { ajouterJours, joursEntre, poster } from "./outils.ts";
-import { heuresParSemaine, nouvellesVoitures, piecesInitiales, semaineUsine, type Ambition, type Installation } from "./usine.ts";
+import { heuresParSemaine, nouvellesVoitures, perfEquipe, perfPour, piecesInitiales, semaineUsine, type Ambition, type Installation } from "./usine.ts";
+import {
+  attrsCourse,
+  creerPilotes,
+  enregistrerIdentites,
+  moralApresCourse,
+  personnelFinDeSaison,
+  repondreContre,
+  semainePersonnel,
+  staffInitial,
+  standEquipes,
+  type EtatPilote,
+  type OffrePilote,
+  type PreContrat,
+  type Staff,
+} from "./equipe.ts";
 import { argentApresCourse, argentFinDeSaison, finDeMois, repondreSponsor, semaineArgent, sponsorsInitiaux } from "./argent.ts";
 
 export const CLE = "ecurie-f1:carriere";
@@ -98,6 +113,15 @@ export interface Carriere {
   alertePlafond: boolean;
   alerteTresorerie: boolean;
   podiumsSaison: number;
+  // personnel
+  pilotes: Record<string, EtatPilote>;
+  alignement: Record<string, string[]>; // écurie → [voiture 1, voiture 2]
+  staff: Partial<Record<Role, Staff>>;
+  marcheStaff: Staff[];
+  offresPilotes: OffrePilote[];
+  precontrats: PreContrat[];
+  academie: string[];
+  alerteContrats: boolean;
 }
 
 // ——— Création, sauvegarde ———
@@ -139,11 +163,26 @@ export function nouvelleCarriere(ecurie: string): Carriere {
     alertePlafond: false,
     alerteTresorerie: false,
     podiumsSaison: 0,
+    pilotes: {},
+    alignement: {},
+    staff: {},
+    marcheStaff: [],
+    offresPilotes: [],
+    precontrats: [],
+    academie: [],
+    alerteContrats: false,
   };
+  initialiserPersonnel(c);
   c.heures = heuresParSemaine(rangs[ecurie]) * 3;
   sponsorsInitiaux(c, rangs[ecurie]);
   messagesDeBienvenue(c);
   return c;
+}
+
+function initialiserPersonnel(c: Carriere): void {
+  c.pilotes = creerPilotes(c.annee);
+  c.alignement = Object.fromEntries(ECURIES.map((e) => [e.id, [...e.pilotes]]));
+  staffInitial(c);
 }
 
 function messagesDeBienvenue(c: Carriere): void {
@@ -177,7 +216,15 @@ export function charger(): Carriere | null {
     if (!brut) return null;
     const c = JSON.parse(brut) as Carriere | (Omit<Carriere, "v"> & { v: 1 });
     if (!ECURIES.some((e) => e.id === c.ecurie)) return null;
-    if (c.v === 2) return c;
+    if (c.v === 2) {
+      if (!c.pilotes) {
+        // sauvegarde de l'étape A : on ajoute le personnel
+        Object.assign(c, { offresPilotes: [], precontrats: [], academie: [], alerteContrats: false, marcheStaff: [], staff: {} });
+        initialiserPersonnel(c);
+      }
+      enregistrerIdentites(c);
+      return c;
+    }
     if (c.v === 1) return migrerV1(c);
     return null;
   } catch {
@@ -242,6 +289,7 @@ function avancerJours(c: Carriere, n: number): void {
   const rangs = rangsActuels(c);
   semaineUsine(c, f, rangs);
   semaineArgent(c, f, rangs[c.ecurie]);
+  semainePersonnel(c, f, rangs);
   if (c.date.slice(0, 7) !== moisAvant) finDeMois(c, MOIS[Number(moisAvant.slice(5, 7)) - 1]);
 }
 
@@ -274,6 +322,7 @@ export function agir(c: Carriere, idMessage: number, code: string): void {
   m.lu = true;
   const [type, id, choix] = code.split(":");
   if (type === "sponsor") repondreSponsor(c, Number(id), choix === "oui");
+  if (type === "contre") repondreContre(c, Number(id), choix === "oui");
   if (!m.fait) m.fait = m.actions?.find((a) => a.code === code)?.label ?? "fait";
   sauver(c);
 }
@@ -286,9 +335,9 @@ export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, re
     gp: CALENDRIER[i].id,
     pole,
     record,
-    lignes: lignes.map((l) => ({ pilote: l.pilote, ecurie: ecurieDuPilote(l.pilote).id, position: l.position, points: l.points })),
+    lignes: lignes.map((l) => ({ pilote: l.pilote, ecurie: equipeDe(c)[l.pilote], position: l.position, points: l.points })),
   });
-  const miens = lignes.filter((l) => ecurieDuPilote(l.pilote).id === c.ecurie);
+  const miens = lignes.filter((l) => equipeDe(c)[l.pilote] === c.ecurie);
   const podiums = miens.filter((l) => l.position !== null && l.position <= 3).length;
   const accidents = miens.filter((l) => l.abandon === "accident").length;
   c.podiumsSaison += podiums;
@@ -298,7 +347,9 @@ export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, re
   const rang = ecuries.findIndex((r) => r.ecurie === c.ecurie) + 1;
   const points = ecuries[rang - 1].points;
   argentApresCourse(c, podiums, accidents, rang, points);
-  const bilan = miens.map((l) => `${PILOTES.find((p) => p.id === l.pilote)!.nom} : ${l.position ? `P${l.position}` : `abandon (${l.abandon})`}${l.points ? `, ${l.points} pts` : ""}`).join("\n");
+  const rangVoiture = 1 + ECURIES.filter((e) => perfEquipe(c, e.id).voiture > perfEquipe(c, c.ecurie).voiture).length;
+  moralApresCourse(c, lignes, rangVoiture);
+  const bilan = miens.map((l) => `${PILOTE_PAR_ID.get(l.pilote)!.nom} : ${l.position ? `P${l.position}` : `abandon (${l.abandon})`}${l.points ? `, ${l.points} pts` : ""}`).join("\n");
   poster(c, "Débriefing", `${CALENDRIER[i].nom} : le bilan`, `${bilan}\nNous sommes P${rang} au championnat constructeurs avec ${points} points.${accidents ? "\nLes réparations après accident sont passées dans le budget." : ""}`);
   sauver(c);
 }
@@ -322,11 +373,14 @@ export interface RangEcurie {
 
 export function classementPilotes(c: Carriere): RangPilote[] {
   const m = new Map<string, RangPilote & { places: number[] }>();
-  for (const p of PILOTES) m.set(p.id, { pilote: p.id, ecurie: ecurieDuPilote(p.id).id, points: 0, victoires: 0, podiums: 0, meilleur: 99, places: [] });
+  const ajouter = (id: string, ecurie: string) => {
+    if (!m.has(id)) m.set(id, { pilote: id, ecurie, points: 0, victoires: 0, podiums: 0, meilleur: 99, places: [] });
+  };
+  for (const [e, ids] of Object.entries(c.alignement)) for (const id of ids) if (id) ajouter(id, e);
   for (const r of c.resultats)
     for (const l of r.lignes) {
-      const x = m.get(l.pilote);
-      if (!x) continue;
+      ajouter(l.pilote, l.ecurie);
+      const x = m.get(l.pilote)!;
       x.points += l.points;
       if (l.position === 1) x.victoires++;
       if (l.position !== null && l.position <= 3) x.podiums++;
@@ -376,6 +430,7 @@ export function saisonSuivante(c: Carriere): void {
   });
   argentFinDeSaison(c, rang + 1, ecuries[rang].points);
   c.rangsPrecedents = Object.fromEntries(ecuries.map((r, i) => [r.ecurie, i + 1]));
+  const mercato = personnelFinDeSaison(c, c.rangsPrecedents);
   c.rangPrecedent = rang + 1;
   const texteVoiture = nouvellesVoitures(c);
   c.annee++;
@@ -385,6 +440,25 @@ export function saisonSuivante(c: Carriere): void {
   c.journal = [];
   c.date = `${c.annee}-01-12`;
   poster(c, "Direction technique", `La voiture ${c.annee} est prête`, `Les écarts se resserrent avec la nouvelle voiture, comme chaque hiver. ${texteVoiture}`, { important: true });
+  if (mercato.length) poster(c, "Ressources humaines", `L'équipe ${c.annee}`, mercato.join("\n"), { important: true });
   poster(c, "Le propriétaire", `Saison ${c.annee}`, `On a fini P${rang + 1} l'an dernier. Cette saison, je veux au moins aussi bien.`, { important: true });
   sauver(c);
+}
+
+// ——— Le personnel vu par la course ———
+
+export function equipeDe(c: Carriere): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [e, ids] of Object.entries(c.alignement)) for (const id of ids) if (id) out[id] = e;
+  return out;
+}
+
+export function optionsCourse(c: Carriere, gp: GrandPrix): OptionsCourse {
+  const equipes = equipeDe(c);
+  return {
+    perf: perfPour(c, gp),
+    equipeDe: equipes,
+    pilotes: Object.fromEntries(Object.keys(equipes).map((id) => [id, attrsCourse(c, id)])),
+    stand: standEquipes(c),
+  };
 }

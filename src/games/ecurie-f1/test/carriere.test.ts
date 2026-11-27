@@ -2,8 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CALENDRIER, PIECES } from "../data.ts";
 import { creerCourse, creerRng, qualifier, resultat, simulerJusquAuBout, tirerMeteo } from "../sim.ts";
-import { agir, classementEcuries, continuer, enregistrerCourse, graineGP, nouvelleCarriere, saisonFinie, saisonSuivante, type Carriere } from "../state.ts";
-import { emplacements, lancerProjet, perfEquipe, perfPour } from "../usine.ts";
+import { agir, classementEcuries, continuer, enregistrerCourse, graineGP, nouvelleCarriere, optionsCourse, saisonFinie, saisonSuivante, type Carriere } from "../state.ts";
+import { emplacements, lancerProjet, perfEquipe } from "../usine.ts";
 import { setAlea } from "../outils.ts";
 
 function jouerSaison(c: Carriere, actif: boolean): void {
@@ -18,9 +18,9 @@ function jouerSaison(c: Carriere, actif: boolean): void {
       const gp = CALENDRIER[c.gpIndex];
       const rng = creerRng(graineGP(c, 1));
       const meteo = tirerMeteo(gp, rng);
-      const perf = perfPour(c, gp);
-      const grille = qualifier(gp, rng, meteo[1] > 0, perf).map((q) => q.pilote);
-      const course = creerCourse(gp, grille, [], {}, meteo, graineGP(c, 3), perf);
+      const opts = optionsCourse(c, gp);
+      const grille = qualifier(gp, rng, meteo[1] > 0, opts).map((q) => q.pilote);
+      const course = creerCourse(gp, grille, [], {}, meteo, graineGP(c, 3), opts);
       simulerJusquAuBout(course);
       enregistrerCourse(c, resultat(course), grille[0], course.record?.pilote ?? null);
     }
@@ -67,4 +67,19 @@ test("développer sa voiture fait vraiment la différence", () => {
   console.log({ gainActif: gains[0].toFixed(2), gainPassif: gains[1].toFixed(2) });
   assert.ok(gains[0] > gains[1] + 2, "le joueur actif progresse nettement plus");
   assert.ok(gains[1] < 1, "sans R&D, seule la progression du motoriste joue");
+});
+
+test("trois saisons de suite : le mercato garde des grilles valides", () => {
+  setAlea(creerRng(99));
+  const c = nouvelleCarriere("alpine");
+  for (let s = 0; s < 3; s++) {
+    jouerSaison(c, true);
+    saisonSuivante(c);
+    const tous = Object.values(c.alignement).flat();
+    assert.equal(tous.length, 22);
+    assert.ok(tous.every((id) => id && c.pilotes[id] && !c.pilotes[id].retraite), "baquets remplis par des pilotes actifs");
+    assert.equal(new Set(tous).size, 22, "pas de pilote dans deux écuries");
+    for (const [e, ids] of Object.entries(c.alignement)) for (const id of ids) assert.equal(c.pilotes[id].contrat.ecurie, e);
+  }
+  console.log({ annee: c.annee, alpine: c.alignement.alpine, retraites: Object.values(c.pilotes).filter((p) => p.retraite).length });
 });

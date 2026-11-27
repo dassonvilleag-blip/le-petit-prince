@@ -224,3 +224,98 @@ export const MARQUES: { nom: string; secteur: string }[] = [
   { nom: "Vantage Gaming", secteur: "jeux vidéo" },
   { nom: "Corsa Pneus Route", secteur: "automobile" },
 ];
+
+// ——— Étape B : pilotes détaillés, agents libres, jeunes, staff ———
+
+export type Attr = "qualif" | "rythme" | "depassement" | "defense" | "pneus" | "pluie" | "departs" | "regularite" | "technique" | "mental";
+export const ATTRS: { id: Attr; nom: string; aide: string }[] = [
+  { id: "qualif", nom: "Qualification", aide: "vitesse pure sur un tour" },
+  { id: "rythme", nom: "Rythme course", aide: "vitesse sur la durée d'un Grand Prix" },
+  { id: "depassement", nom: "Dépassement", aide: "réussir à passer la voiture de devant" },
+  { id: "defense", nom: "Défense", aide: "garder sa place quand on est attaqué" },
+  { id: "pneus", nom: "Gestion des pneus", aide: "fait durer les gommes" },
+  { id: "pluie", nom: "Pluie", aide: "à l'aise sur piste mouillée" },
+  { id: "departs", nom: "Départs", aide: "gagne des places au premier tour" },
+  { id: "regularite", nom: "Régularité", aide: "peu d'erreurs, tours constants" },
+  { id: "technique", nom: "Retour technique", aide: "aide les ingénieurs à développer la voiture" },
+  { id: "mental", nom: "Mental", aide: "résiste à la pression, garde le moral" },
+];
+
+// Pilotes sans volant au départ : réservistes et espoirs de F2.
+export const AGENTS_LIBRES: Pilote[] = [
+  { id: "zhou", nom: "Guanyu Zhou", code: "ZHO", numero: 24, pays: "🇨🇳", talent: 80, regularite: 83 },
+  { id: "doohan", nom: "Jack Doohan", code: "DOO", numero: 7, pays: "🇦🇺", talent: 77, regularite: 73 },
+  { id: "drugovich", nom: "Felipe Drugovich", code: "DRU", numero: 34, pays: "🇧🇷", talent: 79, regularite: 80 },
+  { id: "vesti", nom: "Frederik Vesti", code: "VES", numero: 36, pays: "🇩🇰", talent: 76, regularite: 78 },
+  { id: "aron", nom: "Paul Aron", code: "ARO", numero: 61, pays: "🇪🇪", talent: 78, regularite: 76 },
+  { id: "iwasa", nom: "Ayumu Iwasa", code: "IWA", numero: 40, pays: "🇯🇵", talent: 79, regularite: 76 },
+  { id: "hirakawa", nom: "Ryo Hirakawa", code: "HIR", numero: 20, pays: "🇯🇵", talent: 77, regularite: 81 },
+  { id: "martins", nom: "Victor Martins", code: "MAR", numero: 97, pays: "🇫🇷", talent: 76, regularite: 74 },
+];
+export const JEUNES: Pilote[] = [
+  { id: "fornaroli", nom: "Leonardo Fornaroli", code: "FOR", numero: 38, pays: "🇮🇹", talent: 75, regularite: 78 },
+  { id: "browning", nom: "Luke Browning", code: "BRO", numero: 39, pays: "🇬🇧", talent: 74, regularite: 75 },
+  { id: "dunne", nom: "Alex Dunne", code: "DUN", numero: 33, pays: "🇮🇪", talent: 74, regularite: 71 },
+  { id: "beganovic", nom: "Dino Beganovic", code: "BEG", numero: 35, pays: "🇸🇪", talent: 72, regularite: 73 },
+  { id: "mini", nom: "Gabriele Minì", code: "MIN", numero: 46, pays: "🇮🇹", talent: 72, regularite: 74 },
+  { id: "tsolov", nom: "Nikola Tsolov", code: "TSO", numero: 47, pays: "🇧🇬", talent: 71, regularite: 70 },
+];
+
+// Année de naissance, fin de contrat et traits marquants (attributs 1-20
+// qui s'écartent du profil de base calculé à partir du talent).
+export const FICHES: Record<string, { naissance: number; fin: number; potentiel?: number; traits?: Partial<Record<Attr, number>> }> = {
+  russell: { naissance: 1998, fin: 2027, traits: { qualif: 19, departs: 16 } },
+  antonelli: { naissance: 2006, fin: 2026, potentiel: 19, traits: { mental: 13, regularite: 14 } },
+  leclerc: { naissance: 1997, fin: 2029, traits: { qualif: 20, pneus: 15 } },
+  hamilton: { naissance: 1985, fin: 2026, traits: { pluie: 20, pneus: 19, mental: 18, qualif: 17 } },
+  norris: { naissance: 1999, fin: 2027, traits: { qualif: 19, mental: 15 } },
+  piastri: { naissance: 2001, fin: 2028, traits: { mental: 19, defense: 18 } },
+  verstappen: { naissance: 1997, fin: 2028, traits: { pluie: 20, depassement: 20, defense: 20, mental: 20, departs: 18 } },
+  hadjar: { naissance: 2004, fin: 2026, potentiel: 18 },
+  ocon: { naissance: 1996, fin: 2026, traits: { defense: 18 } },
+  bearman: { naissance: 2005, fin: 2026, potentiel: 18 },
+  gasly: { naissance: 1996, fin: 2028 },
+  colapinto: { naissance: 2003, fin: 2026, potentiel: 16, traits: { regularite: 12 } },
+  lawson: { naissance: 2002, fin: 2026, traits: { depassement: 17 } },
+  lindblad: { naissance: 2007, fin: 2026, potentiel: 19 },
+  albon: { naissance: 1996, fin: 2027, traits: { technique: 18 } },
+  sainz: { naissance: 1994, fin: 2027, traits: { technique: 19, pneus: 17 } },
+  hulkenberg: { naissance: 1987, fin: 2026, traits: { qualif: 17, technique: 17 } },
+  bortoleto: { naissance: 2004, fin: 2027, potentiel: 18 },
+  alonso: { naissance: 1981, fin: 2026, traits: { departs: 20, defense: 20, technique: 19, mental: 19 } },
+  stroll: { naissance: 1998, fin: 2027, traits: { pluie: 17, departs: 17 } },
+  perez: { naissance: 1990, fin: 2027, traits: { pneus: 18, qualif: 14 } },
+  bottas: { naissance: 1989, fin: 2027, traits: { qualif: 17, technique: 17 } },
+  zhou: { naissance: 1999, fin: 2026 },
+  doohan: { naissance: 2003, fin: 2026, potentiel: 16 },
+  drugovich: { naissance: 2000, fin: 2026 },
+  vesti: { naissance: 2002, fin: 2026 },
+  aron: { naissance: 2004, fin: 2026, potentiel: 17 },
+  iwasa: { naissance: 2001, fin: 2026 },
+  hirakawa: { naissance: 1994, fin: 2026 },
+  martins: { naissance: 2001, fin: 2026 },
+  fornaroli: { naissance: 2004, fin: 2026, potentiel: 18 },
+  browning: { naissance: 2002, fin: 2026, potentiel: 17 },
+  dunne: { naissance: 2005, fin: 2026, potentiel: 18 },
+  beganovic: { naissance: 2004, fin: 2026, potentiel: 17 },
+  mini: { naissance: 2005, fin: 2026, potentiel: 17 },
+  tsolov: { naissance: 2006, fin: 2026, potentiel: 18 },
+};
+
+PILOTES.push(...AGENTS_LIBRES, ...JEUNES);
+for (const p of [...AGENTS_LIBRES, ...JEUNES]) PILOTE_PAR_ID.set(p.id, p);
+
+// ——— Staff ———
+
+export type Role = "dt" | "aero" | "inge1" | "inge2" | "stratege" | "meca";
+export const ROLES: { id: Role; nom: string; effet: string; salaire: number }[] = [
+  { id: "dt", nom: "Directeur technique", effet: "multiplie les gains de tous les projets de R&D", salaire: 6 },
+  { id: "aero", nom: "Chef aérodynamicien", effet: "gains aéro plus gros, moins de corrélations ratées", salaire: 3 },
+  { id: "inge1", nom: "Ingénieur de course (voiture 1)", effet: "réglages : fait gagner du temps au tour au pilote 1", salaire: 1.2 },
+  { id: "inge2", nom: "Ingénieur de course (voiture 2)", effet: "réglages : fait gagner du temps au tour au pilote 2", salaire: 1.2 },
+  { id: "stratege", nom: "Chef stratège", effet: "prévisions météo plus fiables, meilleure stratégie en mode auto", salaire: 1.2 },
+  { id: "meca", nom: "Chef mécanicien", effet: "arrêts au stand plus rapides et moins ratés", salaire: 1 },
+];
+
+export const PRENOMS = ["Marc", "Julien", "Sophie", "Andrea", "James", "Laura", "Pierre", "Hannah", "Luca", "Tom", "Elena", "Simon", "Clara", "Rob", "Giulia", "Ben", "Nadia", "Paolo", "Kate", "Hugo", "Ines", "Matteo", "Oliver", "Sven"];
+export const NOMS = ["Moreau", "Fischer", "Bianchi", "Clarke", "Dubois", "Keller", "Rossi", "Hughes", "Lindqvist", "Marchetti", "Walsh", "Girard", "Brandt", "Costa", "Fletcher", "Weber", "Lambert", "Ferrara", "Hale", "Novak", "Ortega", "Petit", "Reyes", "Sato"];

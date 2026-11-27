@@ -5,6 +5,7 @@ import { ECONOMIE, ECURIES, ECURIE_PAR_ID, MOTORISTES, PIECES, PROFILS, type Gra
 import type { Perf } from "./sim.ts";
 import type { Carriere, Projet } from "./state.ts";
 import { choisir, ecrire, entre, hasard, poster } from "./outils.ts";
+import { facteurFlop, facteurRD } from "./equipe.ts";
 
 export type Ambition = "petite" | "moyenne" | "majeure";
 export const AMBITIONS: Record<Ambition, { nom: string; semaines: number; cout: number; gain: [number, number]; flop: number; heures: number }> = {
@@ -121,7 +122,8 @@ export function semainesRestantes(c: Carriere, p: Projet): number {
 function terminerProjet(c: Carriere, p: Projet): void {
   const A = AMBITIONS[p.ambition];
   const def = PIECES.find((x) => x.id === p.piece)!;
-  const flop = A.flop * (1 - 0.12 * (c.installations.simulateur - 3));
+  const aero = def.famille === "aero";
+  const flop = A.flop * (1 - 0.12 * (c.installations.simulateur - 3)) * facteurFlop(c, aero);
   let gain: number;
   let texte: string;
   if (hasard() < flop) {
@@ -129,7 +131,7 @@ function terminerProjet(c: Carriere, p: Projet): void {
     texte = `Mauvaise nouvelle : la nouvelle pièce ne donne pas en piste ce que promettait la soufflerie. Corrélation ratée, gain mesuré ${gain >= 0 ? "+" : ""}${gain.toFixed(1)}.`;
   } else {
     const bonusSouff = def.famille === "aero" ? 1 + 0.06 * (c.installations.soufflerie - 3) : 1;
-    gain = entre(A.gain[0], A.gain[1]) * bonusSouff;
+    gain = entre(A.gain[0], A.gain[1]) * bonusSouff * facteurRD(c, aero);
     texte = `La nouvelle pièce est validée et sera montée sur les deux voitures dès le prochain Grand Prix. Gain mesuré : +${gain.toFixed(1)} sur la note ${def.nom.toLowerCase()}.`;
   }
   c.pieces[c.ecurie][p.piece] += gain;

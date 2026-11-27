@@ -2,7 +2,7 @@
 // la course, la piste est redessinée à chaque image et le reste (classement,
 // panneaux des pilotes, fil des événements) cinq fois par seconde.
 
-import { CALENDRIER, ECURIES, ECURIE_PAR_ID, PIECES, PILOTE_PAR_ID, PLAFOND, PRIMES, PROFILS, SALAIRES, ecurieDuPilote, type GrandPrix, type Piece } from "./data.ts";
+import { ATTRS, CALENDRIER, ECURIES, ECURIE_PAR_ID, PIECES, PILOTE_PAR_ID, PLAFOND, PRIMES, PROFILS, ROLES, type GrandPrix, type Piece, type Role } from "./data.ts";
 import {
   GOMMES,
   SECS,
@@ -22,7 +22,7 @@ import {
   type Gomme,
   type Ligne,
   type Mode,
-  type Perf,
+  type OptionsCourse,
 } from "./sim.ts";
 import { pointA, trace } from "./circuits.ts";
 import {
@@ -35,6 +35,8 @@ import {
   dateGP,
   effacer,
   enregistrerCourse,
+  equipeDe,
+  optionsCourse,
   graineGP,
   nouvelleCarriere,
   rangsActuels,
@@ -57,7 +59,6 @@ import {
   lancerProjet,
   notesVoiture,
   perfEquipe,
-  perfPour,
   peutLancer,
   rangPiece,
   semainesRestantes,
@@ -67,6 +68,24 @@ import {
 } from "./usine.ts";
 import { EMPLACEMENTS_SPONSORS, texteObjectif } from "./argent.ts";
 import { dateCourte, dateLongue, joursEntre, m$ } from "./outils.ts";
+import {
+  COUT_ACADEMIE,
+  PLACES_ACADEMIE,
+  STATUTS,
+  agePilote,
+  bruitMeteo,
+  changerStatut,
+  demandeSalaire,
+  engagerStaff,
+  faireOffre,
+  indemnite,
+  libererJeune,
+  mesPilotesIds,
+  noteGlobale,
+  recruterJeune,
+  salairesStaff,
+  type Statut,
+} from "./equipe.ts";
 
 const app = document.getElementById("app")!;
 let carriere: Carriere | null = charger();
@@ -78,7 +97,7 @@ interface WeekEnd {
   prevision: string;
   qualif: Chrono[];
   gommes: Record<string, Gomme>;
-  perf: Perf;
+  opts: OptionsCourse;
 }
 let we: WeekEnd | null = null;
 
@@ -86,7 +105,7 @@ let we: WeekEnd | null = null;
 
 const pil = (id: string) => PILOTE_PAR_ID.get(id)!;
 const eq = (id: string) => ECURIE_PAR_ID.get(id)!;
-const mesPilotes = (c: Carriere): string[] => [...eq(c.ecurie).pilotes];
+const mesPilotes = (c: Carriere): string[] => mesPilotesIds(c);
 
 function etoiles(note: number): string {
   const n = Math.max(1, Math.min(5, Math.round((note - 68) / 5.5)));
@@ -166,7 +185,7 @@ function ecranChoixEcurie(): void {
 
 // ——— Le bureau (façon FM) ———
 
-type Section = "accueil" | "messages" | "usine" | "finances" | "classements";
+type Section = "accueil" | "messages" | "ecurie" | "usine" | "finances" | "classements";
 let section: Section = "accueil";
 let onglet: "pilotes" | "ecuries" | "calendrier" = "pilotes";
 let messageOuvert: number | null = null;
@@ -176,11 +195,11 @@ let toast = "";
 function preparerWeekEnd(c: Carriere): WeekEnd {
   const gp = CALENDRIER[c.gpIndex];
   if (we && we.gp === gp) {
-    if (!we.qualif.length) we.perf = perfPour(c, gp); // les évolutions arrivées depuis comptent
+    if (!we.qualif.length) we.opts = optionsCourse(c, gp); // évolutions, moral, transferts arrivés depuis
     return we;
   }
   const meteo = tirerMeteo(gp, creerRng(graineGP(c, 1)));
-  we = { gp, meteo, prevision: prevision(meteo, gp.tours), qualif: [], gommes: {}, perf: perfPour(c, gp) };
+  we = { gp, meteo, prevision: prevision(meteo, gp.tours, bruitMeteo(c)), qualif: [], gommes: {}, opts: optionsCourse(c, gp) };
   return we;
 }
 
@@ -201,10 +220,11 @@ function ecranQG(s: Section = section): void {
   const nonLus = c.messages.filter((m) => !m.lu).length;
   const libelle = saisonFinie(c) ? "Bilan de saison ▶" : auWeekEnd(c) ? "Week-end de course ▶" : "Continuer ▶";
   const contenu =
-    s === "accueil" ? vueAccueil(c) : s === "messages" ? vueMessages(c) : s === "usine" ? vueUsine(c) : s === "finances" ? vueFinances(c) : vueClassements(c);
+    s === "accueil" ? vueAccueil(c) : s === "messages" ? vueMessages(c) : s === "ecurie" ? vueEcurie(c) : s === "usine" ? vueUsine(c) : s === "finances" ? vueFinances(c) : vueClassements(c);
   const menu: [Section, string, string][] = [
     ["accueil", "🏠", "Accueil"],
     ["messages", "✉️", "Messages"],
+    ["ecurie", "👥", "Écurie"],
     ["usine", "🔧", "Usine"],
     ["finances", "💰", "Finances"],
     ["classements", "🏆", "Classements"],
@@ -236,6 +256,7 @@ function ecranQG(s: Section = section): void {
   });
   app.querySelectorAll<HTMLButtonElement>("[data-s]").forEach((b) => b.addEventListener("click", () => ecranQG(b.dataset.s as Section)));
   brancherVue(c);
+  if (s === "ecurie") brancherEcurie(c);
   window.scrollTo(0, 0);
 }
 
@@ -262,7 +283,7 @@ function vueAccueil(c: Carriere): string {
     const gp = w.gp;
     const [wp, wa, wm] = PROFILS[gp.id];
     const jours = joursEntre(c.date, dateGP(c, c.gpIndex));
-    const rangsGP = ECURIES.map((x) => ({ id: x.id, v: w.perf[x.id].voiture })).sort((a, b) => b.v - a.v);
+    const rangsGP = ECURIES.map((x) => ({ id: x.id, v: w.opts.perf![x.id].voiture })).sort((a, b) => b.v - a.v);
     const notreRang = rangsGP.findIndex((x) => x.id === c.ecurie) + 1;
     bloc = `
       <section class="carte-gp">
@@ -303,7 +324,7 @@ function vueAccueil(c: Carriere): string {
       const r = pilotes[rang];
       return `<div class="carte-pilote"><span class="num">${p.numero}</span><div><b>${p.pays} ${p.nom}</b>
         <small>P${rang + 1} au championnat · ${r.points} pts${r.victoires ? ` · ${r.victoires} victoire${r.victoires > 1 ? "s" : ""}` : ""}</small>
-        <small>Vitesse ${etoiles(p.talent + 2)} · Régularité ${etoiles(p.regularite + 2)}</small></div></div>`;
+        <small>Note ${noteGlobale(c.pilotes[id]).toFixed(1)}/20 · moral ${texteMoral(c.pilotes[id].moral).toLowerCase()}</small></div></div>`;
     })
     .join("");
 
@@ -465,7 +486,7 @@ function vueFinances(c: Carriere): string {
     .map((j) => `<tr><td>${dateCourte(j.date)}</td><td>${j.libelle}${j.plafond ? ' <small class="plaf">plafond</small>' : ""}</td><td class="${j.montant < 0 ? "neg" : "pos"}">${m$(j.montant, true)}</td></tr>`)
     .join("");
   const salaires = mesPilotes(c)
-    .map((id) => `<li>${pil(id).nom} <b>${m$(SALAIRES[id] ?? 3)}/an</b></li>`)
+    .map((id) => `<li>${pil(id).nom} <b>${m$(c.pilotes[id].contrat.salaire)}/an</b></li>`)
     .join("");
   const pcPlafond = (c.depensesPlafond / PLAFOND) * 100;
   return `
@@ -487,8 +508,8 @@ function vueFinances(c: Carriere): string {
         <table class="compta">${lignesCat || '<tr><td class="vide">Rien encore.</td></tr>'}</table>
       </section>
       <section class="panneau">
-        <h3>Salaires des pilotes <small>hors plafond</small></h3>
-        <ul class="simple">${salaires}</ul>
+        <h3>Salaires <small>pilotes hors plafond</small></h3>
+        <ul class="simple">${salaires}<li>Staff clé (dans le plafond) <b>${m$(salairesStaff(c))}/an</b></li>${c.academie.length ? `<li>Académie <b>${m$(c.academie.length * COUT_ACADEMIE)}/an</b></li>` : ""}</ul>
         <h3>Primes FOM</h3>
         <p class="sous">${m$(PRIMES[c.rangPrecedent - 1])} cette saison (P${c.rangPrecedent} l'an dernier), versés chaque mois.</p>
       </section>
@@ -530,6 +551,226 @@ function vueClassements(c: Carriere): string {
       <button data-o="calendrier" class="${onglet === "calendrier" ? "actif" : ""}">Calendrier</button>
     </nav>
     <div class="tableau">${tableau}</div>`;
+}
+
+// ——— Écurie : pilotes, staff, mercato, académie ———
+
+type SousOnglet = "pilotes" | "staff" | "mercato" | "academie";
+let sousOnglet: SousOnglet = "pilotes";
+let offreCible: string | null = null;
+let roleOuvert: Role | null = null;
+let filtreMercato: "tous" | "libres" | "jeunes" = "tous";
+
+function couleurAttr(v: number): string {
+  return v < 8 ? "#e8312f" : v < 12 ? "#f5a623" : v < 15 ? "#d4d43a" : v < 17 ? "#7ccf55" : "#2fbf71";
+}
+function pastilleNote(v: number): string {
+  return `<b class="note20" style="--c:${couleurAttr(v)}">${v.toFixed(1)}</b>`;
+}
+function texteMoral(m: number): string {
+  return m >= 80 ? "Excellent" : m >= 60 ? "Bon" : m >= 40 ? "Moyen" : m >= 20 ? "Mauvais" : "Au plus bas";
+}
+
+function vueEcurie(c: Carriere): string {
+  const onglets: [SousOnglet, string][] = [
+    ["pilotes", "Pilotes"],
+    ["staff", "Staff"],
+    ["mercato", "Mercato"],
+    ["academie", "Académie"],
+  ];
+  const corps = sousOnglet === "pilotes" ? vuePilotes(c) : sousOnglet === "staff" ? vueStaff(c) : sousOnglet === "mercato" ? vueMercato(c) : vueAcademie(c);
+  return `
+    <nav class="onglets">${onglets.map(([id, nom]) => `<button data-so="${id}" class="${sousOnglet === id ? "actif" : ""}">${nom}</button>`).join("")}</nav>
+    ${offreCible ? formulaireOffre(c, offreCible) : ""}
+    ${corps}`;
+}
+
+function vuePilotes(c: Carriere): string {
+  return `<div class="grille-accueil">${mesPilotes(c)
+    .map((id, siege) => {
+      const p = c.pilotes[id];
+      const ident = pil(id);
+      const n = noteGlobale(p);
+      const age = agePilote(c, p);
+      const signe = c.precontrats.find((x) => x.remplace === id);
+      const attrs = ATTRS.map((a) => `<li title="${a.aide}"><span>${a.nom}</span>${pastilleNote(p.attrs[a.id])}</li>`).join("");
+      return `<section class="panneau fiche-pilote">
+        <header><span class="num">${ident.numero}</span><div><b>${ident.pays} ${ident.nom}</b>
+          <small>Voiture ${siege + 1} · ${age} ans · note ${n.toFixed(1)}/20${p.potentiel > n + 0.3 ? ` · potentiel ${p.potentiel.toFixed(1)}` : ""}</small></div></header>
+        <div class="ligne-moral"><span>Moral : <b>${texteMoral(p.moral)}</b></span>${barre(p.moral, 0, 100, p.moral < 35 ? "#e8312f" : p.moral < 60 ? "#f5a623" : "#3cb043")}</div>
+        <p class="sous">Contrat : ${m$(p.contrat.salaire)}/an jusqu'à fin ${p.contrat.fin}${p.contrat.fin <= c.annee ? " · <b class='neg'>se termine cette saison</b>" : ""}${signe ? ` · remplacé en ${c.annee + 1} par ${pil(signe.pilote).nom}` : ""}</p>
+        <div class="statuts">${(Object.keys(STATUTS) as Statut[]).map((s) => `<button data-statut="${s}" data-p="${id}" class="${p.contrat.statut === s ? "actif" : ""}">${STATUTS[s]}</button>`).join("")}</div>
+        <ul class="attrs">${attrs}</ul>
+        <button class="btn-sec" data-offre="${id}">Prolonger le contrat</button>
+      </section>`;
+    })
+    .join("")}</div>
+    <p class="sous">Le statut décide qui est prioritaire. Un bon pilote classé n°2 perd le moral au fil des courses. Le moral joue sur le rythme : jusqu'à 0,15 s au tour.</p>`;
+}
+
+function vueStaff(c: Carriere): string {
+  const lignes = ROLES.map((r) => {
+    const s = c.staff[r.id];
+    const candidats = c.marcheStaff.filter((x) => x.role === r.id).sort((a, b) => b.note - a.note);
+    const ouvert = roleOuvert === r.id;
+    return `<li class="staff">
+      <div class="st-ligne">
+        <div><b>${r.nom}</b><small>${r.effet}</small></div>
+        <div>${s ? `${s.nom} · ${s.age} ans<small>${m$(s.salaire)}/an · contrat fin ${s.fin}</small>` : "<i>poste vacant</i>"}</div>
+        ${s ? pastilleNote(s.note) : ""}
+        <button class="btn-dev" data-role="${r.id}">${ouvert ? "Fermer" : `Remplacer (${candidats.length})`}</button>
+      </div>
+      ${
+        ouvert
+          ? `<ul class="candidats">${
+              candidats.length
+                ? candidats.map((x) => `<li><span>${x.nom} · ${x.age} ans</span>${pastilleNote(x.note)}<span>${m$(x.salaire)}/an</span><button class="btn-oui" data-engager="${x.id}">Engager</button></li>`).join("")
+                : "<li class='vide'>Aucun candidat pour l'instant, d'autres arriveront.</li>"
+            }</ul>`
+          : ""
+      }
+    </li>`;
+  }).join("");
+  return `<section class="panneau"><h3>Le staff clé <small>${m$(salairesStaff(c))}/an, dans le plafond</small></h3>
+    <p class="sous">Remplacer quelqu'un coûte la moitié de son salaire annuel en indemnité. De nouveaux candidats arrivent sur le marché pendant la saison.</p>
+    <ul class="liste-staff">${lignes}</ul></section>`;
+}
+
+function vueMercato(c: Carriere): string {
+  const eqDe = equipeDe(c);
+  const miens = new Set(mesPilotes(c));
+  const liste = Object.values(c.pilotes)
+    .filter((p) => !p.retraite && !miens.has(p.id) && !c.academie.includes(p.id))
+    .filter((p) => (filtreMercato === "libres" ? !p.contrat.ecurie : filtreMercato === "jeunes" ? agePilote(c, p) <= 21 : true))
+    .sort((a, b) => noteGlobale(b) - noteGlobale(a));
+  const lignes = liste
+    .map((p) => {
+      const ident = pil(p.id);
+      const e = eqDe[p.id];
+      const enAttente = c.offresPilotes.some((o) => o.pilote === p.id);
+      return `<tr>
+        <td><i class="trait" style="--eq:${e ? eq(e).couleur : "#555"}"></i>${ident.pays} ${ident.nom}</td>
+        <td class="disc">${e ? eq(e).nom : agePilote(c, p) <= 21 ? "F2" : "Libre"}</td>
+        <td>${agePilote(c, p)}</td>
+        <td>${pastilleNote(noteGlobale(p))}</td>
+        <td class="disc">${e ? `fin ${p.contrat.fin}` : "—"}</td>
+        <td>${m$(demandeSalaire(c, p))}</td>
+        <td>${enAttente ? "<small>en attente</small>" : `<button class="btn-dev" data-offre="${p.id}">Offre</button>`}</td>
+      </tr>`;
+    })
+    .join("");
+  const attente = c.offresPilotes
+    .map((o) => `<li>${pil(o.pilote).nom} : ${m$(o.salaire)}/an, ${o.annees} an${o.annees > 1 ? "s" : ""}${o.contre ? " · <b>contre-proposition à traiter</b>" : ` · réponse vers le ${dateCourte(o.reponseLe)}`}</li>`)
+    .join("");
+  const signes = c.precontrats.map((x) => `<li>${pil(x.pilote).nom} arrive en ${c.annee + 1} (remplace ${pil(x.remplace).nom})</li>`).join("");
+  return `
+    ${attente || signes ? `<section class="panneau"><h3>Négociations</h3><ul class="simple">${attente}${signes}</ul></section>` : ""}
+    <section class="panneau">
+      <h3>Pilotes <small>un pilote sous contrat ailleurs ne viendra que la saison prochaine</small></h3>
+      <div class="efforts">${(["tous", "libres", "jeunes"] as const).map((f) => `<button data-filtre="${f}" class="${filtreMercato === f ? "actif" : ""}">${f === "tous" ? "Tous" : f === "libres" ? "Sans volant" : "Jeunes"}</button>`).join("")}</div>
+      <div class="tableau"><table><thead><tr><th>Pilote</th><th class="disc">Écurie</th><th>Âge</th><th>Note</th><th class="disc">Contrat</th><th>Demande</th><th></th></tr></thead><tbody>${lignes}</tbody></table></div>
+    </section>`;
+}
+
+function vueAcademie(c: Carriere): string {
+  const miens = c.academie
+    .map((id) => {
+      const p = c.pilotes[id];
+      return `<li><span>${pil(id).pays} <b>${pil(id).nom}</b> · ${agePilote(c, p)} ans</span>
+        <span>note ${pastilleNote(noteGlobale(p))} → potentiel ${pastilleNote(p.potentiel)}</span>
+        <span><button class="btn-dev" data-offre="${id}">Promouvoir en F1</button> <button class="btn-x" data-liberer="${id}" title="Libérer">✕</button></span></li>`;
+    })
+    .join("");
+  const dispo = Object.values(c.pilotes)
+    .filter((p) => !p.retraite && !p.contrat.ecurie && !p.academie && agePilote(c, p) <= 22)
+    .sort((a, b) => b.potentiel - a.potentiel)
+    .map(
+      (p) => `<li><span>${pil(p.id).pays} <b>${pil(p.id).nom}</b> · ${agePilote(c, p)} ans</span>
+        <span>note ${pastilleNote(noteGlobale(p))} → potentiel ${pastilleNote(p.potentiel)}</span>
+        <button class="btn-dev" data-recruter="${p.id}" ${c.academie.length >= PLACES_ACADEMIE ? "disabled" : ""}>Recruter</button></li>`,
+    )
+    .join("");
+  return `
+    <section class="panneau"><h3>Notre académie <small>${c.academie.length}/${PLACES_ACADEMIE} places · ${m$(COUT_ACADEMIE)}/an par jeune</small></h3>
+      <p class="sous">Les jeunes progressent chaque semaine vers leur potentiel. Quand l'un d'eux est prêt, promeus-le à la place d'un titulaire.</p>
+      <ul class="liste-jeunes">${miens || "<li class='vide'>Aucun jeune pour l'instant.</li>"}</ul></section>
+    <section class="panneau"><h3>Jeunes disponibles</h3><ul class="liste-jeunes">${dispo || "<li class='vide'>Personne pour l'instant.</li>"}</ul></section>`;
+}
+
+function formulaireOffre(c: Carriere, id: string): string {
+  const p = c.pilotes[id];
+  const notre = p.contrat.ecurie === c.ecurie;
+  const ind = indemnite(c, p);
+  const quand = notre ? "prolongation" : p.contrat.ecurie ? `arrivée en ${c.annee + 1}` : "arrivée immédiate";
+  const remplace = notre
+    ? ""
+    : `<div class="champ"><span>Il remplace</span>${mesPilotes(c)
+        .map((x, i) => `<label><input type="radio" name="o-remplace" value="${x}" ${i === 1 ? "checked" : ""}/> ${pil(x).nom}</label>`)
+        .join("")}</div>`;
+  return `<section class="panneau offre">
+    <h3>Offre à ${pil(id).nom} <small>${quand}</small></h3>
+    <p class="sous">Demande estimée : ${m$(demandeSalaire(c, p))}/an.${ind ? ` Rachat de contrat à payer : ${m$(ind)}.` : ""} Il répondra dans la semaine.</p>
+    <div class="champ"><span>Salaire (M$/an)</span><input type="number" id="o-salaire" min="0.5" step="0.5" value="${demandeSalaire(c, p)}"/></div>
+    <div class="champ"><span>Durée</span>${[1, 2, 3].map((n) => `<label><input type="radio" name="o-annees" value="${n}" ${n === 2 ? "checked" : ""}/> ${n} an${n > 1 ? "s" : ""}</label>`).join("")}</div>
+    <div class="champ"><span>Statut</span>${(Object.keys(STATUTS) as Statut[]).map((s) => `<label><input type="radio" name="o-statut" value="${s}" ${s === p.contrat.statut || (!notre && s === "egal") ? "checked" : ""}/> ${STATUTS[s]}</label>`).join("")}</div>
+    ${remplace}
+    <div class="actions"><button class="btn-oui" data-envoyer="${id}">Envoyer l'offre</button><button class="btn-non" data-fermer-offre>Annuler</button></div>
+  </section>`;
+}
+
+function brancherEcurie(c: Carriere): void {
+  const clic = (sel: string, f: (b: HTMLElement) => void) => app.querySelectorAll<HTMLElement>(sel).forEach((b) => b.addEventListener("click", () => f(b)));
+  const re = () => {
+    sauver(c);
+    ecranQG("ecurie");
+  };
+  clic("[data-so]", (b) => {
+    sousOnglet = b.dataset.so as SousOnglet;
+    re();
+  });
+  clic("[data-statut]", (b) => {
+    changerStatut(c, b.dataset.p!, b.dataset.statut as Statut);
+    re();
+  });
+  clic("[data-offre]", (b) => {
+    offreCible = b.dataset.offre!;
+    re();
+  });
+  clic("[data-fermer-offre]", () => {
+    offreCible = null;
+    re();
+  });
+  clic("[data-envoyer]", (b) => {
+    const val = (name: string) => app.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value ?? null;
+    const salaire = Number(app.querySelector<HTMLInputElement>("#o-salaire")!.value) || 0.5;
+    const refus = faireOffre(c, b.dataset.envoyer!, Math.max(0.5, salaire), Number(val("o-annees") ?? 2), (val("o-statut") ?? "egal") as Statut, val("o-remplace"));
+    toast = refus ?? "📨 Offre envoyée, réponse dans la semaine (bouton Continuer)";
+    if (!refus) offreCible = null;
+    re();
+  });
+  clic("[data-role]", (b) => {
+    roleOuvert = roleOuvert === b.dataset.role ? null : (b.dataset.role as Role);
+    re();
+  });
+  clic("[data-engager]", (b) => {
+    const refus = engagerStaff(c, Number(b.dataset.engager));
+    if (refus) toast = refus;
+    roleOuvert = null;
+    re();
+  });
+  clic("[data-filtre]", (b) => {
+    filtreMercato = b.dataset.filtre as typeof filtreMercato;
+    re();
+  });
+  clic("[data-recruter]", (b) => {
+    const refus = recruterJeune(c, b.dataset.recruter!);
+    if (refus) toast = refus;
+    re();
+  });
+  clic("[data-liberer]", (b) => {
+    libererJeune(c, b.dataset.liberer!);
+    re();
+  });
 }
 
 // ——— Interactions des vues ———
@@ -598,7 +839,7 @@ function ecranQualifs(): void {
   const c = carriere!;
   const w = preparerWeekEnd(c);
   const mouille = (w.meteo[1] ?? 0) > 0;
-  if (!w.qualif.length) w.qualif = qualifier(w.gp, creerRng(graineGP(c, 2)), mouille, w.perf);
+  if (!w.qualif.length) w.qualif = qualifier(w.gp, creerRng(graineGP(c, 2)), mouille, w.opts);
   const pole = w.qualif[0].temps;
   const miens = mesPilotes(c);
   const choix: Gomme[] = mouille ? ["I", "W"] : SECS;
@@ -607,7 +848,7 @@ function ecranQualifs(): void {
   const lignes = w.qualif
     .map((q, i) => {
       const p = pil(q.pilote);
-      const e = ecurieDuPilote(q.pilote);
+      const e = eq(equipeDe(c)[q.pilote]);
       const sep = i === 10 ? ' class="coupe"' : i === 16 ? ' class="coupe"' : "";
       const moi = miens.includes(q.pilote) ? "moi" : "";
       const session = i < 10 ? "Q3" : i < 16 ? "Q2" : "Q1";
@@ -659,7 +900,7 @@ function ecranCourse(): void {
   const c = carriere!;
   const w = we!;
   const miens = mesPilotes(c);
-  const course = creerCourse(w.gp, w.qualif.map((q) => q.pilote), miens, w.gommes, w.meteo, graineGP(c, 3), w.perf);
+  const course = creerCourse(w.gp, w.qualif.map((q) => q.pilote), miens, w.gommes, w.meteo, graineGP(c, 3), w.opts);
   const tr = trace(w.gp.id);
   let vitesse = 1;
   let vu = 0; // événements déjà traités
@@ -934,7 +1175,7 @@ function ecranResultats(gp: GrandPrix, lignes: Ligne[], pole: string, record: { 
   const rows = lignes
     .map((l) => {
       const p = pil(l.pilote);
-      const e = ecurieDuPilote(l.pilote);
+      const e = eq(equipeDe(c)[l.pilote]);
       return `<tr class="${miens.includes(l.pilote) ? "moi" : ""}"><td>${l.position ?? "AB"}</td><td><i class="trait" style="--eq:${e.couleur}"></i>${p.pays} ${p.nom}</td><td class="disc">${e.nom}</td><td>${l.ecart}${l.penalite ? ` <small title="Règle des deux gommes non respectée">(+${l.penalite} s pén.)</small>` : ""}</td><td><b>${l.points || ""}</b></td></tr>`;
     })
     .join("");
