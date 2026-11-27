@@ -21,6 +21,7 @@ import type { AttrCourse } from "./sim.ts";
 import type { Carriere } from "./state.ts";
 import { STAFF_REEL, type StaffReel } from "./monde.ts";
 import { noteRival } from "./staff.ts";
+import { aLaLicence, pointsSL } from "./jeunes.ts";
 import { ajouterJours, choisir, ecrire, entre, hasard, m$, poster } from "./outils.ts";
 
 export type Statut = "n1" | "egal" | "n2";
@@ -36,6 +37,10 @@ export interface EtatPilote {
   academie?: boolean;
   retraite?: boolean;
   identite?: Pilote; // pour les jeunes générés en cours de carrière
+  licence?: boolean; // super licence acquise (a déjà couru en F1, ou vétéran)
+  exF1?: boolean; // a déjà eu un volant en F1
+  sl?: number[]; // points de super licence des dernières saisons
+  slEL1?: number; // points gagnés en EL1
 }
 
 export interface Staff {
@@ -280,6 +285,7 @@ export function faireOffre(c: Carriere, pilote: string, salaire: number, annees:
   if (!notre && c.precontrats.some((x) => x.remplace === remplace)) return "Ce baquet est déjà promis pour l'an prochain";
   const ind = indemnite(c, p);
   if (ind > 0 && c.tresorerie < ind) return `Il faut ${m$(ind)} pour racheter son contrat`;
+  if (!notre && !aLaLicence(p)) return `${identite(pilote).nom} n'a pas de super licence (${pointsSL(p)}/40 points) : il ne peut pas courir en F1`;
   c.offresPilotes.push({ id: c.prochainId++, pilote, salaire, annees, statut, remplace, reponseLe: ajouterJours(c.date, 6) });
   return null;
 }
@@ -426,7 +432,7 @@ function progresser(p: EtatPilote, pas: number): void {
 // ——— Fin de saison : contrats, retraites, progression, mercato des rivaux ———
 
 let compteurJeunes = 0;
-function creerJeune(c: Carriere): EtatPilote {
+export function creerJeune(c: Carriere): EtatPilote {
   const id = `jeune-${c.annee}-${++compteurJeunes}-${Math.floor(hasard() * 1e6)}`;
   const nom = `${choisir(PRENOMS)} ${choisir(NOMS)}`;
   const pays = choisir(["🇫🇷", "🇬🇧", "🇮🇹", "🇩🇪", "🇪🇸", "🇧🇷", "🇳🇱", "🇯🇵", "🇺🇸", "🇦🇺", "🇨🇦", "🇲🇽"]);
@@ -508,7 +514,7 @@ export function personnelFinDeSaison(c: Carriere, rangs: Record<string, number>)
   // 5. les rivaux complètent leurs baquets (les mieux classés choisissent d'abord)
   const libres = () =>
     Object.values(c.pilotes)
-      .filter((p) => !p.retraite && !p.contrat.ecurie && !p.academie)
+      .filter((p) => !p.retraite && !p.contrat.ecurie && !p.academie && aLaLicence(p))
       .sort((a, b) => noteGlobale(b) - noteGlobale(a));
   const ordre = [...ECURIES].sort((a, b) => rangs[a.id] - rangs[b.id]);
   for (const e of ordre) {
@@ -524,7 +530,7 @@ export function personnelFinDeSaison(c: Carriere, rangs: Record<string, number>)
   // 6. notre baquet vide : la direction recrute en urgence
   c.alignement[c.ecurie] = c.alignement[c.ecurie].map((x) => {
     if (x) return x;
-    const choix = c.academie.map((id) => c.pilotes[id]).sort((a, b) => noteGlobale(b) - noteGlobale(a))[0] ?? libres()[0];
+    const choix = c.academie.map((id) => c.pilotes[id]).filter(aLaLicence).sort((a, b) => noteGlobale(b) - noteGlobale(a))[0] ?? libres()[0];
     choix.academie = false;
     c.academie = c.academie.filter((id) => id !== choix.id);
     choix.contrat = { ecurie: c.ecurie, salaire: demandeSalaire(c, choix), fin: annee + 1, statut: "egal" };

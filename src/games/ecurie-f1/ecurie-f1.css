@@ -1643,3 +1643,32 @@ small.preavis {
   color: var(--doux);
   font-weight: 400;
 }
+
+/* ——— Jeunes : potentiel estimé, EL1, F2/F3 ——— */
+small.pot {
+  display: block;
+  color: var(--doux);
+  font-size: 0.72rem;
+}
+b.fourchette {
+  padding: 1px 6px;
+  border: 1px dashed var(--doux);
+  border-radius: 6px;
+}
+.liste-jeunes small {
+  display: block;
+  color: var(--doux);
+  font-size: 0.75rem;
+}
+label.el1 {
+  display: block;
+  margin-top: 6px;
+  color: var(--doux);
+  font-size: 0.82rem;
+}
+.titre-serie {
+  margin: 14px 12px 6px;
+}
+small.neg {
+  color: #ff8a80;
+}

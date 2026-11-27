@@ -216,7 +216,7 @@ export const PDG_COMMERCIAL: Record<string, number> = { mclaren: 18, racingbulls
 
 // Délai avant qu'un membre du staff débauché chez un rival puisse travailler
 // pour toi (« gardening leave »), en mois.
-export const PREAVIS: Record<Role, number> = { dt: 9, aero: 9, inge1: 4, inge2: 4, stratege: 6, meca: 3, sportif: 6, commercial: 3 };
+export const PREAVIS: Record<Role, number> = { dt: 9, aero: 9, inge1: 4, inge2: 4, stratege: 6, meca: 3, sportif: 6, commercial: 3, scout: 3 };
 
 // Anciens team principals libres au début de la carrière : ils reviennent
 // quand une écurie limoge son patron.
