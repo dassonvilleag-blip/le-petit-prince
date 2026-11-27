@@ -7,6 +7,7 @@ import type { Ligne, OptionsCourse } from "./sim.ts";
 import { MOIS, ajouterJours, hasard, joursEntre, minuscule, poster } from "./outils.ts";
 import { completerStaff, repondreRetenir, semaineStaff, staffRivauxInitial, type Arrivee } from "./staff.ts";
 import { repondreDemande, semaineDelegation, type Demande, type Tache } from "./delegation.ts";
+import { apresCourseMoteurs, changementsMoteur, nouvelleSaisonMoteurs, permisApresCourse, restaurerRivaux, type Unite } from "./reglement.ts";
 import { blessureApresAccident, composerSeries, finAbsence, finSaisonJeunes, initJeunes, mancheJeunes, rappelEL1, semaineJeunes, verifierAbsences, type Juniors, type Mission } from "./jeunes.ts";
 import { proposerGuide, repondreGuide, semaineGuide } from "./guide.ts";
 import { heuresParSemaine, nouvellesVoitures, perfEquipe, perfPour, piecesInitiales, semaineUsine, type Ambition, type Installation } from "./usine.ts";
@@ -176,6 +177,11 @@ export interface Carriere {
   blessure?: { pilote: string; duree: number } | null;
   absenceVue?: string;
   fp1: number; // séances d'EL1 confiées à des débutants cette saison
+  // règlement sportif
+  unites?: Record<string, Unite>;
+  compteurCourses?: number;
+  suspensions?: string[];
+  remplacementsRivaux?: { ecurie: string; titulaire: string; remplacant: string }[];
 }
 
 export interface Joueur {
@@ -447,8 +453,10 @@ export function agir(c: Carriere, idMessage: number, code: string): void {
 
 // ——— Courses ———
 
-export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, record: string | null, sprint?: Ligne[]): void {
+export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, record: string | null, sprint?: Ligne[], moteurs?: Record<string, boolean>): void {
   const i = c.gpIndex;
+  apresCourseMoteurs(c, lignes, moteurs ?? changementsMoteur(c, {}), !!sprint);
+  permisApresCourse(c, [...lignes, ...(sprint ?? [])]);
   c.resultats.push({
     gp: CALENDRIER[i].id,
     pole,
@@ -563,6 +571,8 @@ export function saisonSuivante(c: Carriere): void {
     pointsEcurie: ecuries[rang].points,
   });
   finAbsence(c);
+  restaurerRivaux(c);
+  nouvelleSaisonMoteurs(c);
   const jeunes = finSaisonJeunes(c);
   argentFinDeSaison(c, rang + 1, ecuries[rang].points);
   c.rangsPrecedents = Object.fromEntries(ecuries.map((r, i) => [r.ecurie, i + 1]));

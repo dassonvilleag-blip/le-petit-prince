@@ -22,6 +22,7 @@ import type { Carriere } from "./state.ts";
 import { STAFF_REEL, type StaffReel } from "./monde.ts";
 import { noteRival } from "./staff.ts";
 import { aLaLicence, pointsSL } from "./jeunes.ts";
+import { risqueMoteur, unite } from "./reglement.ts";
 import { ajouterJours, choisir, ecrire, entre, hasard, m$, poster } from "./outils.ts";
 
 export type Statut = "n1" | "egal" | "n2";
@@ -41,6 +42,7 @@ export interface EtatPilote {
   exF1?: boolean; // a déjà eu un volant en F1
   sl?: number[]; // points de super licence des dernières saisons
   slEL1?: number; // points gagnés en EL1
+  permis?: { course: number; pts: number }[]; // points de pénalité sur le permis
 }
 
 export interface Staff {
@@ -216,6 +218,7 @@ export function attrsCourse(c: Carriere, id: string): AttrCourse {
     departs: a.departs * 5,
     regularite: a.regularite * 5,
     bonus,
+    moteur: risqueMoteur(unite(c, id)),
   };
 }
 
