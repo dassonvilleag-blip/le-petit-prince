@@ -1524,10 +1524,10 @@ function ecranCourse(sprint = false): void {
     ctx.beginPath();
     tr.pts.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))));
     ctx.strokeStyle = "#e9e9ee";
-    ctx.lineWidth = s * 4.2;
+    ctx.lineWidth = s * 3.2;
     ctx.stroke();
     ctx.strokeStyle = mouille ? "#2c3440" : "#3b3d48";
-    ctx.lineWidth = s * 3.4;
+    ctx.lineWidth = s * 2.5;
     ctx.stroke();
 
     // ligne de départ en damier
