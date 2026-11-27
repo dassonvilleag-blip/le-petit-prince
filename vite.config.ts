@@ -162,6 +162,7 @@ export default defineConfig({
         tarot: resolve(__dirname, "games/tarot/index.html"),
         paperasse: resolve(__dirname, "games/paperasse/index.html"),
         ageDesRoyaumes: resolve(__dirname, "games/age-des-royaumes/index.html"),
+        ecurieF1: resolve(__dirname, "games/ecurie-f1/index.html"),
       },
     },
   },
