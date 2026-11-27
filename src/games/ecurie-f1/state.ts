@@ -7,6 +7,7 @@ import type { Ligne, OptionsCourse } from "./sim.ts";
 import { MOIS, ajouterJours, hasard, joursEntre, minuscule, poster } from "./outils.ts";
 import { completerStaff, repondreRetenir, semaineStaff, staffRivauxInitial, type Arrivee } from "./staff.ts";
 import { repondreDemande, semaineDelegation, type Demande, type Tache } from "./delegation.ts";
+import { accidentProduction, initProduction, nettoyerRetards } from "./production.ts";
 import { apresCourseMoteurs, changementsMoteur, nouvelleSaisonMoteurs, permisApresCourse, restaurerRivaux, type Unite } from "./reglement.ts";
 import { blessureApresAccident, composerSeries, finAbsence, finSaisonJeunes, initJeunes, mancheJeunes, rappelEL1, semaineJeunes, verifierAbsences, type Juniors, type Mission } from "./jeunes.ts";
 import { proposerGuide, repondreGuide, semaineGuide } from "./guide.ts";
@@ -182,6 +183,11 @@ export interface Carriere {
   compteurCourses?: number;
   suspensions?: string[];
   remplacementsRivaux?: { ecurie: string; titulaire: string; remplacant: string }[];
+  // production
+  cfd?: number; // unités de simulation numérique disponibles
+  rechanges?: { aileron: number; fond: number };
+  retards?: { pilote: string; secondes: number; jusqua: number; raison: string }[];
+  packAchete?: number; // saison où le pack du partenaire a été acheté
 }
 
 export interface Joueur {
@@ -263,6 +269,7 @@ export function nouvelleCarriere(ecurie: string, joueur: Joueur = JOUEUR_DEFAUT)
   staffRivauxInitial(c);
   initJeunes(c);
   c.heures = heuresParSemaine(rangs[ecurie]) * 3;
+  initProduction(c);
   sponsorsInitiaux(c, rangs[ecurie]);
   messagesDeBienvenue(c);
   proposerGuide(c);
@@ -330,6 +337,7 @@ export function charger(): Carriere | null {
       if (!c.objectifs) fixerObjectif(c);
       completerStaff(c);
       if (!c.juniors) initJeunes(c);
+      initProduction(c);
       enregistrerIdentites(c);
       return c;
     }
@@ -467,7 +475,10 @@ export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, re
   const miens = lignes.filter((l) => equipeDe(c)[l.pilote] === c.ecurie);
   const podiums = miens.filter((l) => l.position !== null && l.position <= 3).length;
   const accidents = miens.filter((l) => l.abandon === "accident").length;
-  for (const l of miens) if (l.abandon === "accident") blessureApresAccident(c, l.pilote);
+  for (const l of miens) if (l.abandon === "accident") {
+    blessureApresAccident(c, l.pilote);
+    accidentProduction(c, l.pilote, hasard() < 0.5);
+  }
   mancheJeunes(c, c.gpIndex);
   c.podiumsSaison += podiums;
   c.stats.courses++;
@@ -476,6 +487,7 @@ export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, re
   c.stats.points += miens.reduce((s, l) => s + l.points, 0) + (sprint ?? []).filter((l) => equipeDe(c)[l.pilote] === c.ecurie).reduce((s, l) => s + l.points, 0);
   if (equipeDe(c)[pole] === c.ecurie) c.stats.poles++;
   c.gpIndex++;
+  nettoyerRetards(c);
   c.date = ajouterJours(dateGP(c, i), 1);
   const ecuries = classementEcuries(c);
   const rang = ecuries.findIndex((r) => r.ecurie === c.ecurie) + 1;

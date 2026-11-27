@@ -2,6 +2,7 @@
 // installations, développement des rivaux et voiture de l'année suivante.
 
 import { noteRival } from "./staff.ts";
+import { cfdPour, livrerEvolution, partenariatsRivaux, semaineProduction } from "./production.ts";
 import { ECONOMIE, ECURIES, ECURIE_PAR_ID, MOTORISTES, PIECES, PROFILS, type GrandPrix, type Piece } from "./data.ts";
 import type { Perf } from "./sim.ts";
 import type { Carriere, Projet } from "./state.ts";
@@ -94,6 +95,8 @@ export function peutLancer(c: Carriere, piece: Piece, a: Ambition): string | nul
   if (c.projets.some((p) => p.piece === piece)) return "Un projet est déjà en cours sur cette pièce";
   if (c.tresorerie < A.cout) return "Trésorerie insuffisante";
   if (aero && c.heures < A.heures) return `Pas assez d'heures de soufflerie (${Math.floor(c.heures)} h / ${A.heures} h)`;
+  const cfd = cfdPour(piece, a);
+  if ((c.cfd ?? 0) < cfd) return `Pas assez de simulation numérique (${Math.floor(c.cfd ?? 0)} / ${cfd} unités CFD)`;
   return null;
 }
 
@@ -103,6 +106,7 @@ export function lancerProjet(c: Carriere, piece: Piece, a: Ambition): string | n
   const A = AMBITIONS[a];
   const def = PIECES.find((x) => x.id === piece)!;
   if (def.famille === "aero") c.heures -= A.heures;
+  c.cfd = (c.cfd ?? 0) - cfdPour(piece, a);
   ecrire(c, `R&D : ${A.nom.toLowerCase()} ${def.nom.toLowerCase()}`, -A.cout, "R&D", true);
   c.projets.push({ id: c.prochainId++, piece, ambition: a, progression: 0, debut: c.date });
   return null;
@@ -133,7 +137,7 @@ function terminerProjet(c: Carriere, p: Projet): void {
   } else {
     const bonusSouff = def.famille === "aero" ? 1 + 0.06 * (c.installations.soufflerie - 3) : 1;
     gain = entre(A.gain[0], A.gain[1]) * bonusSouff * facteurRD(c, aero);
-    texte = `La nouvelle pièce est validée et sera montée sur les deux voitures dès le prochain Grand Prix. Gain mesuré : +${gain.toFixed(1)} sur la note ${def.nom.toLowerCase()}.`;
+    texte = `La nouvelle pièce est validée. Gain mesuré : +${gain.toFixed(1)} sur la note ${def.nom.toLowerCase()}.${livrerEvolution(c, gain, def.nom.toLowerCase()) || " Elle sera montée sur les deux voitures dès le prochain Grand Prix."}`;
   }
   c.pieces[c.ecurie][p.piece] += gain;
   poster(c, "Directeur technique", `${def.nom} : ${A.nom.toLowerCase()} terminée`, texte, { important: true });
@@ -156,6 +160,8 @@ export function semaineUsine(c: Carriere, f: number, rangs: Record<string, numbe
   // soufflerie
   const rang = rangs[c.ecurie];
   c.heures = Math.min(heuresMax(rang), c.heures + f * heuresParSemaine(rang));
+  semaineProduction(c, f, rang);
+  partenariatsRivaux(c, f);
 
   // rivaux
   for (const e of ECURIES) {

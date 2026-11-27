@@ -71,6 +71,7 @@ import { dateCourte, dateLongue, joursEntre, m$, minuscule } from "./outils.ts";
 import { etatObjectif, profil, texteConfiance, texteReputation } from "./direction.ts";
 import { BASE, NATIONALITES, PREAVIS, type ProfilEcurie } from "./monde.ts";
 import { chanceDebauche, debaucher, salaireDebauche } from "./staff.ts";
+import { PARTENAIRES, acheterPack, cfdMax, cfdParSemaine, cfdPour, packDisponible, prixPack, texteStock } from "./production.ts";
 import { UNITES_SAISON, changementsMoteur, grilleAvecPenalites, placesPenalite, pointsPermis, unite } from "./reglement.ts";
 import { TACHES, delegue, programmeAuto, responsable, type Tache } from "./delegation.ts";
 import { EL1_REQUIS, SERIES, aLaLicence, candidatsEL1, classementSerie, lancerMission, pointsSL, potentielEstime, rouleEL1, serieDe, type Serie } from "./jeunes.ts";
@@ -455,7 +456,7 @@ function vueUsine(c: Carriere): string {
             const sem = Math.ceil(A.semaines / vitesseProjets(c));
             return `<button class="ambition" data-lancer="${a}" data-piece="${x.id}" ${refus ? "disabled" : ""}>
               <b>${A.nom}</b>
-              <span>${m$(A.cout)} · ${sem} sem.${x.famille === "aero" ? ` · ${A.heures} h souff.` : ""}</span>
+              <span>${m$(A.cout)} · ${sem} sem.${x.famille === "aero" ? ` · ${A.heures} h souff.` : ""} · ${cfdPour(x.id, a)} CFD</span>
               <span>Gain espéré +${A.gain[0]} à +${A.gain[1]} · risque ${Math.round(A.flop * 100)} %</span>
               ${refus ? `<small>${refus}</small>` : ""}
             </button>`;
@@ -503,10 +504,26 @@ function vueUsine(c: Carriere): string {
         <ul class="projets-mini">${projets}</ul>
       </section>
       <section class="panneau">
-        <h3>Soufflerie</h3>
-        <p class="gros">${Math.floor(c.heures)} h <small>disponibles (max ${Math.floor(heuresMax(rang))} h)</small></p>
-        <p class="sous">La FIA nous donne ${ATR.toFixed(0)} h par semaine. Règle de la soufflerie : plus on est haut au championnat, moins on a d'heures (P1 : 70 %, P11 : 120 %).</p>
+        <h3>Soufflerie et simulation</h3>
+        <p class="gros">${Math.floor(c.heures)} h <small>de soufflerie (max ${Math.floor(heuresMax(rang))} h)</small></p>
+        <p class="gros">${Math.floor(c.cfd ?? 0)} <small>unités de simulation numérique CFD (max ${Math.floor(cfdMax(rang))})</small></p>
+        <p class="sous">Chaque semaine, la FIA nous donne ${ATR.toFixed(0)} h de soufflerie et ${cfdParSemaine(rang).toFixed(0)} unités CFD. Règle ATR : plus on est haut au championnat, moins on en a (P1 : 70 %, P11 : 120 %). Les pièces aéro consomment les deux, les pièces mécaniques seulement du CFD.</p>
       </section>
+      <section class="panneau">
+        <h3>Fabrication</h3>
+        <p class="gros">${texteStock(c)} <small>de rechange</small></p>
+        <p class="sous">Chaque accident coûte un aileron, parfois un fond plat. Sans stock, fabrication en urgence (chère) et la voiture repart avec une ancienne spécification. ${c.installations.usine >= 3 ? "Notre usine peut produire chaque évolution pour les deux voitures à la fois." : "Usine de niveau 1-2 : une nouvelle évolution n'arrive d'abord que sur la voiture 1."}</p>
+      </section>
+      ${(() => {
+        const p = PARTENAIRES[c.ecurie];
+        if (!p) return "";
+        const dispo = packDisponible(c);
+        return `<section class="panneau">
+        <h3>Partenariat technique <small>${eq(p).nom}</small></h3>
+        <p class="sous">${eq(p).nom} peut nous vendre ses pièces « transférables » de l'année (boîte de vitesses, suspension arrière). Notre suspension monterait au niveau de la leur, moins un peu.</p>
+        ${dispo ? `<button class="btn-sec" data-pack>Acheter le pack ${eq(p).nom} · ${prixPack()}</button>` : "<p class=\"sous\">Pack déjà acheté cette saison.</p>"}
+      </section>`;
+      })()}
       <section class="panneau">
         <h3>Voiture ${c.annee + 1}</h3>
         <p class="sous">Part des ingénieurs qui travaillent déjà sur la voiture de l'an prochain. Plus elle est haute, plus les projets actuels sont lents, mais plus la prochaine voiture sera bonne.</p>
@@ -991,6 +1008,11 @@ function brancherVue(c: Carriere): void {
   });
   clic("[data-effort]", (b) => {
     c.effortFutur = Number(b.dataset.effort);
+    sauver(c);
+    ecranQG("usine");
+  });
+  clic("[data-pack]", () => {
+    toast = acheterPack(c);
     sauver(c);
     ecranQG("usine");
   });
