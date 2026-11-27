@@ -1,0 +1,104 @@
+# Écurie F1 : passation (état au 27/11/2026, 17h20)
+
+## Contexte
+- Jeu de gestion d'écurie F1 « comme Football Manager », fait pour le beau-père de l'utilisateur (fan de F1). Jouable sur PC et téléphone.
+- Il est hébergé sur le hub perso « Le Petit Prince » :
+  - dépôt GitHub `dassonvilleag-blip/le-petit-prince` ;
+  - site `https://dassonvilleag-blip.github.io/le-petit-prince/games/ecurie-f1/`.
+- Stack : Vite 6 + TypeScript strict, Canvas 2D, aucune dépendance à l'exécution.
+- Code dans `src/games/ecurie-f1/`, page dans `games/ecurie-f1/index.html`.
+- Tests : `npm test` (node --experimental-strip-types --test), 262 tests verts.
+- Build : `npm run build`.
+- Pour vérifier les types du jeu sans le bruit des autres jeux :
+  `npx tsc --noEmit -p . | grep ecurie-f1 | grep -v /test/`
+  (les fichiers de test des autres jeux remontent des erreurs connues, à ignorer).
+
+## Façon de travailler (importante)
+- Toujours répondre en français et tutoyer, ton décontracté. Donner un avis franc quand il le demande.
+- Tu es **co-concepteur**, pas juste exécutant. Anticipe et ajoute de toi-même tout ce qui est réaliste et enrichit le jeu, en le signalant dans le récap. Ne demande que pour les gros virages ou ce qui coûte (comptes, hébergement).
+- Vision : « le plus proche possible de la réalité de la F1 d'aujourd'hui, très immersif, comme FM, avec délégation ». Ambition : « que F1 Manager à côté soit un jeu pour bébé ». On ne bat pas F1 Manager sur la 3D (il s'en occupera peut-être lui-même), on le bat sur la profondeur de gestion.
+- Consigne : « enchaîne tout ». Livrer après chaque bloc, faire un récap court.
+- Livraison : branche `feat/...`, puis `git merge --no-ff` en local dans master, puis `git push`. Pas de PR. Pousser master déploie GitHub Pages.
+- Vraies personnes partout : pilotes, patrons, team principals, staff. Les sponsors restent fictifs.
+- **Aucun éditeur dans le jeu.** Les corrections de noms passent par des mises à jour de la base « comme FM » :
+  - la base est dans `monde.ts`, avec `BASE.version` ;
+  - une carrière en cours garde sa base d'origine.
+- Les images et assets : c'est lui qui les fournit. Tu lui donnes une liste précise (formats, tailles, noms de fichiers).
+- Hébergement privé décidé mais **reporté** : dépôt privé + Cloudflare Pages + Access. Les sauvegardes localStorage ne suivront pas le changement de domaine.
+- Économiser les tokens : lectures ciblées, pas d'agents en masse.
+
+## Architecture (src/games/ecurie-f1/)
+- `data.ts` : écuries, pilotes, agents libres, jeunes, ESPOIRS (34 vrais pilotes F2/F3), calendrier 2026 (24 GP, Madrid compris), rôles du staff.
+- `monde.ts` : base versionnée.
+  - PROFILS_ECURIES : patron, actionnaires, PDG, team principal, patience, exigence, priorités, pilote intouchable.
+  - STAFF_REEL (partiel), PDG_COMMERCIAL, PREAVIS, TP_LIBRES, NATIONALITES.
+- `sim.ts` : la course (fonctions pures).
+  - Batterie et mode dépassement, trains de pneus, limites de piste, accrochages, sorties des stands dangereuses, permis, voiture de sécurité, pluie.
+- `circuits.ts` : vrais tracés issus de bacinger/f1-circuits (licence MIT, avis inclus), VIRAGES nommés.
+- `state.ts` : la carrière.
+  - Type Carriere, continuer(), agir() avec les actions `type:id:choix`, enregistrerCourse, saisonSuivante.
+  - Migrations dans charger().
+- `direction.ts` : objectifs multiples, confiance qui tend vers confianceVisee, renvoi, team principals rivaux (c.directeurs), offres d'emploi.
+- `delegation.ts` : 6 tâches déléguables, demandes `deleg:id`, rapport mensuel.
+- `staff.ts` : staff des rivaux, débauchage avec préavis, rivaux qui débauchent le tien (`retenir:role-ecurie`).
+- `jeunes.ts` : F2 et F3 simulées, super licence, recruteur et missions, potentiel flou, réserviste, absences et blessures, roulage des débutants en EL1.
+- `reglement.ts` : 4 moteurs par saison, pénalités de grille, permis à 12 points, suspensions.
+- `production.ts` : CFD et ATR, pièces de rechange, livraison des évolutions, partenariats techniques.
+- `usine.ts`, `argent.ts`, `equipe.ts`, `presse.ts` (~25 sujets sans redite), `guide.ts` (guide de démarrage en 7 messages).
+- `main.ts` : tous les écrans (~1900 lignes).
+
+## Déjà fait (en ligne)
+- Le socle :
+  - course 2D commentée ;
+  - bureau à la FM (bouton Continuer, messagerie) ;
+  - usine et R&D ;
+  - finances (plafond 215 M$, sponsors) ;
+  - pilotes, staff et mercato ;
+  - presse et direction ;
+  - week-end complet (essais, Q1/Q2/Q3, sprints).
+- Les phases 1 à 6 ajoutées le 27/11 : monde réel, délégation et marché du staff, filière des jeunes, règlement 2026, vrais circuits, usine réaliste.
+
+## Reste à faire
+### A. Idées « sensationnelles » (promises au joueur, à faire dans cet ordre)
+1. **Brouillard de performance :**
+   - essais d'hiver à Bahreïn ;
+   - hiérarchie « estimée » floue sur l'accueil jusqu'aux premières courses ;
+   - certains rivaux cachent leur jeu.
+2. **Politique de la F1 :**
+   - Commission F1 où l'on vote des règles (alliances, marchandages) ;
+   - réclamations contre un rival (aileron flexible…) jugées par la FIA ;
+   - directives techniques.
+3. **Enquêtes de la FIA :**
+   - dépassement du plafond budgétaire, avec des sanctions graduées (amende, heures de soufflerie retirées, points) ;
+   - ingénieur débauché qui arrive avec des données de son ancienne écurie.
+4. **Marché des pilotes enrichi :**
+   - agents durs en affaires ;
+   - clauses de performance et de sortie ;
+   - pilotes payants (soutien d'un sponsor ou d'un pays) ;
+   - rivalités entre équipiers (moral, consignes refusées).
+5. **Alchimie pilote–ingénieur de course :** bonus quand un duo dure, malus quand on le sépare.
+6. **Débriefing avec télémétrie :** courbes des temps au tour, comparaison des deux pilotes, usure, analyse du stratège.
+7. **Radio vivante :** pilote énervé, « Leave me alone », consigne refusée, avec des effets sur le moral et la presse.
+8. **Paddock vivant sur des décennies :** rachats d'écuries, nouveaux entrants, départ d'un constructeur, pilotes qui deviennent team principals.
+9. **Documentaire de fin de saison** façon Drive to Survive (moments forts mis en scène).
+10. **Records et Hall of Fame :** plus jeune vainqueur, séries, palmarès du joueur comparé aux légendes (Ron Dennis, Jean Todt).
+
+### B. Équilibrage (après les retours du beau-père)
+Repéré par les bots :
+- McLaren avec de la R&D active gagne 19 GP sur 24 dès la saison 1 : l'IA ne développe pas assez.
+- La trésorerie d'une écurie passive grimpe (Williams de 60 à 124 M$ en 2 ans).
+- Williams finit P5 avec seulement la 9e voiture.
+- Environ 70 messages non lus par saison : la messagerie déborde.
+- Demandes de salaire (formule exp) à revoir.
+
+### C. Base de données à compléter ou faire vérifier
+- Staff réel manquant : Racing Bulls, Alpine, Aston Martin (en dehors de Newey), stratèges et chefs mécaniciens.
+- Noms à confirmer : Riccardo Adami (Hamilton), Ronan O'Hare (Bearman), Gaëtan Jego (Sainz), James Urwin (Albon), Jarrod Murphy, Enrico Balbo.
+- Les infos de Claude s'arrêtent à mi-2026. Les notes du staff sont des estimations.
+
+## Pièges techniques
+- Les heredocs bash qui contiennent des apostrophes plantent. Écrire les scripts Python dans un fichier, puis l'exécuter.
+- `curl` vers raw.githubusercontent et jsDelivr peut être bloqué. L'API GitHub fonctionne (`-H "Accept: application/vnd.github.raw"`).
+- Captures et playtests : Chrome headless piloté en CDP (WebSocket, `--remote-debugging-port`, `--user-data-dir` en chemin **absolu**) contre `npx vite --port 5181`. Les scripts étaient dans un dossier temporaire, ils sont à réécrire.
+- Toute modification de sauvegarde doit être migrée dans `charger()`, avec des champs optionnels et un `init…()` idempotent.
+- La branche `feat/ecurie-f1` n'a jamais été poussée : partir de `master` et recréer une branche `feat/...`.
