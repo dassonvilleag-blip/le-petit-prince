@@ -9,7 +9,8 @@ import type { Carriere } from "./state.ts";
 import { choisir, entre, hasard, minuscule, poster } from "./outils.ts";
 import { heuresParSemaine } from "./usine.ts";
 import { sponsorsInitiaux } from "./argent.ts";
-import { libererJeune, mesPilotesIds, staffInitial } from "./equipe.ts";
+import { libererJeune, mesPilotesIds } from "./equipe.ts";
+import { echangerStaff } from "./staff.ts";
 import { PROFILS_ECURIES, TP_LIBRES, type ProfilEcurie } from "./monde.ts";
 
 const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x));
@@ -330,7 +331,8 @@ export function changerEcurie(c: Carriere, id: string): void {
   c.rangPrecedent = c.rangsPrecedents[id];
   c.heures = heuresParSemaine(c.rangPrecedent) * 2;
   sponsorsInitiaux(c, c.rangPrecedent);
-  staffInitial(c);
+  echangerStaff(c, ancienne, id);
+  c.demandes = [];
   c.confiance = 60;
   c.licencie = false;
   c.alertePlafond = false;

@@ -46,6 +46,8 @@ function tirer(c: Carriere, sujets: (Sujet | Rien)[], n: number): Question[] {
   const tous = sujets.filter((s): s is Sujet => !!s);
   const vues = c.presseVues ?? [];
   let dispo = tous.filter((s) => !vues.includes(s.cle));
+  // tout a déjà été vu récemment : on évite au moins les derniers sujets posés
+  if (dispo.length < n) dispo = tous.filter((s) => !vues.slice(0, 4).includes(s.cle));
   if (dispo.length < n) dispo = tous;
   const out: Question[] = [];
   const medias = [...MEDIAS];

@@ -165,12 +165,14 @@ export interface StaffReel {
 export const STAFF_REEL: Record<string, Partial<Record<Role, StaffReel>>> = {
   mercedes: {
     dt: { nom: "James Allison", note: 18, naissance: 1968 },
+    sportif: { nom: "Ron Meadows", note: 16 },
     aero: { nom: "Jarrod Murphy", note: 15 },
     inge1: { nom: "Marcus Dudley", note: 15 },
     inge2: { nom: "Peter Bonnington", note: 17 },
   },
   ferrari: {
     dt: { nom: "Loïc Serra", note: 16 },
+    sportif: { nom: "Diego Ioverno", note: 15 },
     inge1: { nom: "Bryan Bozzi", note: 15 },
     inge2: { nom: "Riccardo Adami", note: 15 },
     stratege: { nom: "Ravin Jain", note: 14 },
@@ -208,6 +210,13 @@ export const STAFF_REEL: Record<string, Partial<Record<Role, StaffReel>>> = {
     dt: { nom: "Nick Chester", note: 14, naissance: 1969 },
   },
 };
+
+// Quand un PDG est au-dessus du team principal, c'est lui qui gère les sponsors.
+export const PDG_COMMERCIAL: Record<string, number> = { mclaren: 18, racingbulls: 14, audi: 15 };
+
+// Délai avant qu'un membre du staff débauché chez un rival puisse travailler
+// pour toi (« gardening leave »), en mois.
+export const PREAVIS: Record<Role, number> = { dt: 9, aero: 9, inge1: 4, inge2: 4, stratege: 6, meca: 3, sportif: 6, commercial: 3 };
 
 // Anciens team principals libres au début de la carrière : ils reviennent
 // quand une écurie limoge son patron.

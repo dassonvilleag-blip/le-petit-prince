@@ -1,6 +1,7 @@
 // Écurie F1 — l'usine : performance des voitures, projets de R&D, soufflerie,
 // installations, développement des rivaux et voiture de l'année suivante.
 
+import { noteRival } from "./staff.ts";
 import { ECONOMIE, ECURIES, ECURIE_PAR_ID, MOTORISTES, PIECES, PROFILS, type GrandPrix, type Piece } from "./data.ts";
 import type { Perf } from "./sim.ts";
 import type { Carriere, Projet } from "./state.ts";
@@ -159,7 +160,7 @@ export function semaineUsine(c: Carriere, f: number, rangs: Record<string, numbe
   // rivaux
   for (const e of ECURIES) {
     if (e.id === c.ecurie) continue;
-    const k = FACTEUR_TAILLE[ECONOMIE[e.id].taille] * facteurATR(rangs[e.id]);
+    const k = FACTEUR_TAILLE[ECONOMIE[e.id].taille] * facteurATR(rangs[e.id]) * (0.85 + noteRival(c, e.id, "dt") * 0.01);
     for (const x of PIECES) c.pieces[e.id][x.id] += f * 0.075 * k * entre(0.2, 1.8);
     if (hasard() < 0.05 * f) {
       const x = choisir(PIECES);

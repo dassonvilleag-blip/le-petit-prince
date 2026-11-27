@@ -72,6 +72,8 @@ export function m$(x: number, signe = false): string {
   return `${signe && x > 0 ? "+" : ""}${s.replace(".", ",")} M$`;
 }
 
+export const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+
 // Première lettre en minuscule (garde les noms propres : « Président de Ferrari » → « président de Ferrari »).
 export function minuscule(s: string): string {
   return s.charAt(0).toLowerCase() + s.slice(1);

@@ -1,6 +1,7 @@
 // Écurie F1 — l'argent : rentrées et dépenses mensuelles, plafond budgétaire,
 // sponsors (contrats, objectifs, satisfaction, offres).
 
+import { noteCommercial } from "./staff.ts";
 import { CALENDRIER, ECONOMIE, MARQUES, PLAFOND, PRIMES } from "./data.ts";
 import { COUT_ACADEMIE, salairePilotes, salairesStaff } from "./equipe.ts";
 import type { Carriere, ContratSponsor } from "./state.ts";
@@ -21,7 +22,8 @@ export function genererSponsor(c: Carriere, rang: number, principal: boolean): C
   const pris = new Set([...c.sponsors, ...c.offres].map((s) => s.nom));
   const libres = MARQUES.filter((m) => !pris.has(m.nom));
   const marque = choisir(libres.length ? libres : MARQUES);
-  const valeur = (principal ? 60 : 20) * (1.6 - rang * 0.08) * entre(0.8, 1.2);
+  // un bon directeur commercial (ou le PDG) obtient de plus gros contrats
+  const valeur = (principal ? 60 : 20) * (1.6 - rang * 0.08) * entre(0.8, 1.2) * (1 + (noteCommercial(c) - 12) * 0.02);
   const r = hasard();
   let objectif: ContratSponsor["objectif"];
   if (rang <= 4 && r < 0.35) objectif = { type: "podiums", n: Math.max(1, Math.round(PODIUMS_ATTENDUS[rang - 1] * entre(0.7, 1))) };

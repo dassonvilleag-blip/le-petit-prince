@@ -4,7 +4,9 @@
 
 import { CALENDRIER, ECONOMIE, ECURIES, MOTORISTES, PILOTE_PAR_ID, SAISON, type GrandPrix, type Piece, type Role } from "./data.ts";
 import type { Ligne, OptionsCourse } from "./sim.ts";
-import { ajouterJours, hasard, joursEntre, minuscule, poster } from "./outils.ts";
+import { MOIS, ajouterJours, hasard, joursEntre, minuscule, poster } from "./outils.ts";
+import { completerStaff, repondreRetenir, semaineStaff, staffRivauxInitial, type Arrivee } from "./staff.ts";
+import { repondreDemande, semaineDelegation, type Demande, type Tache } from "./delegation.ts";
 import { proposerGuide, repondreGuide, semaineGuide } from "./guide.ts";
 import { heuresParSemaine, nouvellesVoitures, perfEquipe, perfPour, piecesInitiales, semaineUsine, type Ambition, type Installation } from "./usine.ts";
 import {
@@ -155,6 +157,15 @@ export interface Carriere {
   directeurs: Record<string, { nom: string; depuis: number; credit: number }>; // team principal de chaque écurie
   tpLibres: string[]; // team principals sans poste
   vacances?: string[]; // écuries qui viennent de limoger leur patron
+  // staff des rivaux, débauchages, délégation
+  staffRivaux: Record<string, Partial<Record<Role, Staff>>>;
+  staffArrivees: Arrivee[]; // recrues en préavis
+  tentatives: number[]; // staff qui a refusé nos avances cette saison
+  delegation?: Partial<Record<Tache, boolean>>;
+  demandes?: Demande[];
+  journalDeleg?: string[];
+  moisRapport?: string;
+  contratsVus?: string[];
 }
 
 export interface Joueur {
@@ -221,10 +232,14 @@ export function nouvelleCarriere(ecurie: string, joueur: Joueur = JOUEUR_DEFAUT)
     objectifs: [],
     directeurs: {},
     tpLibres: [],
+    staffRivaux: {},
+    staffArrivees: [],
+    tentatives: [],
   };
   fixerObjectif(c);
   directeursInitiaux(c);
   initialiserPersonnel(c);
+  staffRivauxInitial(c);
   c.heures = heuresParSemaine(rangs[ecurie]) * 3;
   sponsorsInitiaux(c, rangs[ecurie]);
   messagesDeBienvenue(c);
@@ -291,6 +306,7 @@ export function charger(): Carriere | null {
         directeursInitiaux(c);
       }
       if (!c.objectifs) fixerObjectif(c);
+      completerStaff(c);
       enregistrerIdentites(c);
       return c;
     }
@@ -354,7 +370,6 @@ export function rangsActuels(c: Carriere): Record<string, number> {
   return Object.fromEntries(classementEcuries(c).map((r, i) => [r.ecurie, i + 1]));
 }
 
-const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
 
 function avancerJours(c: Carriere, n: number): void {
   const moisAvant = c.date.slice(0, 7);
@@ -364,6 +379,8 @@ function avancerJours(c: Carriere, n: number): void {
   semaineUsine(c, f, rangs);
   semaineArgent(c, f, rangs[c.ecurie]);
   semainePersonnel(c, f, rangs);
+  semaineStaff(c, f, rangs);
+  semaineDelegation(c);
   directionSemaine(c, f);
   semaineGuide(c);
   if (c.date.slice(0, 7) !== moisAvant) finDeMois(c, MOIS[Number(moisAvant.slice(5, 7)) - 1]);
@@ -402,6 +419,8 @@ export function agir(c: Carriere, idMessage: number, code: string): void {
   if (type === "contre") repondreContre(c, Number(id), choix === "oui");
   if (type === "poste") repondrePoste(c, id, choix === "oui");
   if (type === "guide") repondreGuide(c, choix === "oui");
+  if (type === "deleg") m.fait = repondreDemande(c, Number(id), choix === "oui");
+  if (type === "retenir") m.fait = repondreRetenir(c, id, choix === "oui");
   if (!m.fait) m.fait = m.actions?.find((a) => a.code === code)?.label ?? "fait";
   sauver(c);
 }
@@ -536,6 +555,7 @@ export function saisonSuivante(c: Carriere): void {
   c.resultats = [];
   c.podiumsSaison = 0;
   c.journal = [];
+  c.tentatives = [];
   c.date = `${c.annee}-01-12`;
   poster(c, "Direction technique", grandReglement ? `Nouveau règlement technique ${c.annee}` : `La voiture ${c.annee} est prête`, grandReglement ? `La FIA a changé le règlement : toutes les voitures repartent presque de zéro, la hiérarchie peut être bouleversée. Le travail fait en avance compte double. ${texteVoiture}` : `Les écarts se resserrent avec la nouvelle voiture, comme chaque hiver. ${texteVoiture}`, { important: true });
   if (mercato.length) poster(c, "Ressources humaines", `L'équipe ${c.annee}`, mercato.join("\n"), { important: true });

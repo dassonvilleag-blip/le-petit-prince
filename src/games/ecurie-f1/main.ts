@@ -69,7 +69,9 @@ import {
 import { EMPLACEMENTS_SPONSORS, texteObjectif } from "./argent.ts";
 import { dateCourte, dateLongue, joursEntre, m$, minuscule } from "./outils.ts";
 import { etatObjectif, profil, texteConfiance, texteReputation } from "./direction.ts";
-import { BASE, NATIONALITES, STAFF_REEL, type ProfilEcurie } from "./monde.ts";
+import { BASE, NATIONALITES, PREAVIS, type ProfilEcurie } from "./monde.ts";
+import { chanceDebauche, debaucher, salaireDebauche } from "./staff.ts";
+import { TACHES, delegue, programmeAuto, responsable, type Tache } from "./delegation.ts";
 import { appliquerReponse, questionsApresGP, questionsAvantGP, revueDePresse, type Question } from "./presse.ts";
 import {
   COUT_ACADEMIE,
@@ -610,7 +612,7 @@ function vueClassements(c: Carriere): string {
 
 // ——— Écurie : pilotes, staff, mercato, académie ———
 
-type SousOnglet = "pilotes" | "staff" | "mercato" | "academie";
+type SousOnglet = "pilotes" | "staff" | "mercato" | "academie" | "delegation";
 let sousOnglet: SousOnglet = "pilotes";
 let offreCible: string | null = null;
 let roleOuvert: Role | null = null;
@@ -632,8 +634,9 @@ function vueEcurie(c: Carriere): string {
     ["staff", "Staff"],
     ["mercato", "Mercato"],
     ["academie", "Académie"],
+    ["delegation", "Délégation"],
   ];
-  const corps = sousOnglet === "pilotes" ? vuePilotes(c) : sousOnglet === "staff" ? vueStaff(c) : sousOnglet === "mercato" ? vueMercato(c) : vueAcademie(c);
+  const corps = sousOnglet === "pilotes" ? vuePilotes(c) : sousOnglet === "staff" ? vueStaff(c) : sousOnglet === "mercato" ? vueMercato(c) : sousOnglet === "academie" ? vueAcademie(c) : vueDelegation(c);
   return `
     <nav class="onglets">${onglets.map(([id, nom]) => `<button data-so="${id}" class="${sousOnglet === id ? "actif" : ""}">${nom}</button>`).join("")}</nav>
     ${offreCible ? formulaireOffre(c, offreCible) : ""}
@@ -668,10 +671,15 @@ function vueStaff(c: Carriere): string {
     const s = c.staff[r.id];
     const candidats = c.marcheStaff.filter((x) => x.role === r.id).sort((a, b) => b.note - a.note);
     const ouvert = roleOuvert === r.id;
+    const arrive = c.staffArrivees.find((x) => x.role === r.id);
+    const rivaux = ECURIES.filter((e) => e.id !== c.ecurie && c.staffRivaux[e.id]?.[r.id])
+      .map((e) => ({ e, x: c.staffRivaux[e.id][r.id]! }))
+      .sort((a, b) => b.x.note - a.x.note)
+      .slice(0, 6);
     return `<li class="staff">
       <div class="st-ligne">
         <div><b>${r.nom}</b><small>${r.effet}</small></div>
-        <div>${s ? `${s.nom} · ${s.age} ans<small>${m$(s.salaire)}/an · contrat fin ${s.fin}</small>` : "<i>poste vacant</i>"}</div>
+        <div>${s ? `${s.nom} · ${s.age} ans<small>${m$(s.salaire)}/an · contrat fin ${s.fin}</small>` : "<i>poste vacant</i>"}${arrive ? `<small class="preavis">➜ ${arrive.nom} (${arrive.note}/20) arrive le ${dateCourte(arrive.arrivee)}</small>` : ""}</div>
         ${s ? pastilleNote(s.note) : ""}
         <button class="btn-dev" data-role="${r.id}">${ouvert ? "Fermer" : `Remplacer (${candidats.length})`}</button>
       </div>
@@ -680,14 +688,41 @@ function vueStaff(c: Carriere): string {
           ? `<ul class="candidats">${
               candidats.length
                 ? candidats.map((x) => `<li><span>${x.nom} · ${x.age} ans</span>${pastilleNote(x.note)}<span>${m$(x.salaire)}/an</span><button class="btn-oui" data-engager="${x.id}">Engager</button></li>`).join("")
-                : "<li class='vide'>Aucun candidat pour l'instant, d'autres arriveront.</li>"
-            }</ul>`
+                : "<li class='vide'>Aucun candidat libre pour l'instant, d'autres arriveront.</li>"
+            }</ul>
+            <h4 class="sous-titre">Chez les rivaux <small>préavis de ${PREAVIS[r.id]} mois avant de commencer</small></h4>
+            <ul class="candidats">${rivaux
+              .map(({ e, x }) => {
+                const refuse = c.tentatives.includes(x.id);
+                return `<li><span>${x.nom} <small>${e.nom}</small></span>${pastilleNote(x.note)}<span>${m$(salaireDebauche(x))}/an · ${Math.round(chanceDebauche(c, e.id) * 100)} % de chances</span>${refuse || arrive ? `<small>${refuse ? "a refusé" : "—"}</small>` : `<button class="btn-oui" data-debaucher="${e.id}:${r.id}">Débaucher</button>`}</li>`;
+              })
+              .join("")}</ul>`
           : ""
       }
     </li>`;
   }).join("");
   return `<section class="panneau"><h3>Le staff clé <small>${m$(salairesStaff(c))}/an, dans le plafond</small></h3>
-    <p class="sous">Remplacer quelqu'un coûte la moitié de son salaire annuel en indemnité. De nouveaux candidats arrivent sur le marché pendant la saison.</p>
+    <p class="sous">Remplacer quelqu'un coûte la moitié de son salaire annuel en indemnité. Un candidat libre commence tout de suite ; un membre du staff débauché chez un rival doit d'abord faire son préavis (« gardening leave »). Plus ton écurie est mieux classée que la sienne, plus il a de chances d'accepter.</p>
+    <ul class="liste-staff">${lignes}</ul></section>`;
+}
+
+function vueDelegation(c: Carriere): string {
+  const lignes = TACHES.map((t) => {
+    const force = t.id === "sponsors" && !!profil(c.ecurie).pdg;
+    const on = delegue(c, t.id);
+    const qui = responsable(c, t.id);
+    const n = t.role !== "attache" ? c.staff[t.role]?.note : undefined;
+    return `<li class="staff">
+      <div class="st-ligne">
+        <div><b>${t.nom}</b><small>${on ? `Délégué à ${qui}` : "Tu t'en occupes"} · ${t.aide}</small></div>
+        ${n !== undefined && !force ? pastilleNote(n) : ""}
+        ${force ? `<small>Géré par ${qui}</small>` : `<span class="bascule"><button data-deleguer="${t.id}:0" class="${on ? "" : "actif"}">Moi</button><button data-deleguer="${t.id}:1" class="${on ? "actif" : ""}">Déléguer</button></span>`}
+      </div>
+    </li>`;
+  }).join("");
+  const attente = (c.demandes ?? []).length;
+  return `<section class="panneau"><h3>Délégation <small>confie des tâches à ton staff</small></h3>
+    <p class="sous">Chacun agit selon son niveau (sa note sur 20). Pour les grosses décisions, ils te demandent ton accord dans la messagerie${attente ? ` : <b>${attente} demande${attente > 1 ? "s" : ""} en attente</b>` : ""}. Chaque mois, tu reçois un rapport de ce qu'ils ont fait.</p>
     <ul class="liste-staff">${lignes}</ul></section>`;
 }
 
@@ -813,6 +848,16 @@ function brancherEcurie(c: Carriere): void {
     roleOuvert = null;
     re();
   });
+  clic("[data-debaucher]", (b) => {
+    const [e, r] = b.dataset.debaucher!.split(":");
+    toast = debaucher(c, e, r as Role);
+    re();
+  });
+  clic("[data-deleguer]", (b) => {
+    const [t, v] = b.dataset.deleguer!.split(":");
+    c.delegation = { ...(c.delegation ?? {}), [t as Tache]: v === "1" };
+    re();
+  });
   clic("[data-filtre]", (b) => {
     filtreMercato = b.dataset.filtre as typeof filtreMercato;
     re();
@@ -833,7 +878,7 @@ function paddock(c: Carriere): string {
     const p = profil(e.id);
     const tp = c.directeurs[e.id]?.nom ?? p.tp;
     const moi = e.id === c.ecurie && !c.licencie;
-    const dt = moi ? c.staff.dt?.nom : STAFF_REEL[e.id]?.dt?.nom;
+    const dt = moi ? c.staff.dt?.nom : c.staffRivaux[e.id]?.dt?.nom;
     return `<tr class="${moi ? "moi" : ""}"><td><i class="pastille-eq" style="background:${e.couleur}"></i>${e.nom}</td>
       <td data-l="Patron">${p.patron}<small class="disc">${p.titrePatron}</small></td>
       <td data-l="Team principal">${moi ? `${c.joueur.pays} <b>${c.joueur.nom}</b> (toi)` : tp}${p.pdg && p.pdg !== tp ? `<small class="disc">sous ${p.pdg}</small>` : ""}</td>
@@ -962,7 +1007,24 @@ function lancerWeekEnd(): void {
   const w = preparerWeekEnd(c);
   if (w.presse) return w.essaisFaits ? ecranQualifs() : ecranEssais();
   w.presse = true;
-  ecranPresse("Conférence d'avant-course", questionsAvantGP(c), ecranEssais);
+  const suite = delegue(c, "weekend") ? weekEndDelegue : ecranEssais;
+  if (delegue(c, "presse")) return suite();
+  ecranPresse("Conférence d'avant-course", questionsAvantGP(c), suite);
+}
+
+// Le stratège gère essais et qualifs : on arrive directement sur la grille.
+function weekEndDelegue(): void {
+  const c = carriere!;
+  const w = preparerWeekEnd(c);
+  const sprint = SPRINTS.has(w.gp.id);
+  w.essais = Object.fromEntries(mesPilotes(c).map((id, i) => [id, programmeAuto(w.gp.usure, sprint, i)]));
+  w.essaisFaits = true;
+  w.opts = optionsWeekEnd(c, w);
+  const prudent = (c.staff.stratege?.note ?? 10) < 13;
+  for (const id of mesPilotes(c)) w.risques[id] = prudent || noteGlobale(c.pilotes[id]) >= 15 ? 0 : 1;
+  while (w.seance < 3) lancerSeance(c, w);
+  toast = `🧠 ${c.staff.stratege?.nom ?? "Le stratège"} a géré les essais et les qualifications.`;
+  ecranGrille();
 }
 
 // ——— Essais libres ———
@@ -1228,7 +1290,7 @@ function ecranCourse(sprint = false): void {
                 <span class="pp-box-etat"></span></div>
               <div class="pp-ligne pp-ordres">
                 <button data-ceder>Laisser passer l'équipier</button>
-                <label><input type="checkbox" data-auto /> Ingénieur auto</label></div>
+                <label><input type="checkbox" data-auto ${delegue(c, "weekend") ? "checked" : ""} /> Ingénieur auto</label></div>
             </div>`,
             )
             .join("")}
@@ -1245,6 +1307,7 @@ function ecranCourse(sprint = false): void {
   const alerte = app.querySelector<HTMLElement>("#alerte")!;
 
   const voiture = (id: string) => course.voitures.find((v) => v.pilote === id)!;
+  if (delegue(c, "weekend")) for (const id of miens) voiture(id).auto = true;
 
   // commandes des pilotes
   app.querySelector("#mes-voitures")!.addEventListener("click", (ev) => {
@@ -1493,7 +1556,7 @@ function ecranResultats(gp: GrandPrix, lignes: Ligne[], pole: string, record: { 
       <div class="tableau"><table><thead><tr><th>#</th><th>Pilote</th><th class="disc">Écurie</th><th>Écart</th><th>Pts</th></tr></thead><tbody>${rows}</tbody></table></div>
       <button class="btn-go" data-act="qg">${sprint ? "Vers la course du dimanche ▶" : "Conférence de presse ▶"}</button>
     </section>`;
-  app.querySelector('[data-act="qg"]')!.addEventListener("click", () => (sprint ? ecranGrille() : ecranPresse("Conférence d'après-course", questionsApresGP(c, lignes), () => ecranQG("accueil"))));
+  app.querySelector('[data-act="qg"]')!.addEventListener("click", () => (sprint ? ecranGrille() : (delegue(c, "presse") ? ecranQG("accueil") : ecranPresse("Conférence d'après-course", questionsApresGP(c, lignes), () => ecranQG("accueil")))));
   window.scrollTo(0, 0);
 }
 
