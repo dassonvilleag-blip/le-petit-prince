@@ -202,14 +202,15 @@ export function lancerChantier(c: Carriere, t: Installation): string | null {
 
 // ——— Nouvelle saison : la voiture de l'année suivante ———
 
-export function nouvellesVoitures(c: Carriere): string {
+export function nouvellesVoitures(c: Carriere, grandReglement = false): string {
   const moyenne: Record<Piece, number> = {} as Record<Piece, number>;
   for (const x of PIECES) moyenne[x.id] = ECURIES.reduce((s, e) => s + c.pieces[e.id][x.id], 0) / ECURIES.length;
   let bonusJoueur = 0;
   for (const e of ECURIES) {
-    const bonus = Math.min(6, (c.futur[e.id] ?? 0) * 0.18);
+    const bonus = Math.min(grandReglement ? 10 : 6, (c.futur[e.id] ?? 0) * (grandReglement ? 0.36 : 0.18));
     if (e.id === c.ecurie) bonusJoueur = bonus;
-    for (const x of PIECES) c.pieces[e.id][x.id] = 0.55 * c.pieces[e.id][x.id] + 0.45 * moyenne[x.id] + bonus + entre(-1.5, 1.5);
+    const k = grandReglement ? 0.3 : 0.55;
+    for (const x of PIECES) c.pieces[e.id][x.id] = k * c.pieces[e.id][x.id] + (1 - k) * moyenne[x.id] + bonus + entre(grandReglement ? -3 : -1.5, grandReglement ? 3 : 1.5);
   }
   c.futur = {};
   c.effortFutur = 0;

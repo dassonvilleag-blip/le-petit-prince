@@ -7,7 +7,7 @@
 // derrière, on peut décider à ce moment-là si celle de derrière la double ou
 // reste coincée, et les courbes ne se croisent jamais par erreur.
 
-import { ECURIE_PAR_ID, PILOTE_PAR_ID, POINTS, type GrandPrix } from "./data.ts";
+import { ECURIE_PAR_ID, PILOTE_PAR_ID, POINTS, POINTS_SPRINT, type GrandPrix } from "./data.ts";
 
 export type Gomme = "S" | "M" | "H" | "I" | "W";
 export type Mode = "attaque" | "normal" | "gestion";
@@ -54,6 +54,9 @@ export interface AttrCourse {
   departs: number;
   regularite: number;
   bonus: number;
+  bonusQualif?: number; // secondes gagnées en qualif (essais)
+  risque?: number; // qualif : -1 prudent, 0 normal, 1 à la limite
+  usure?: number; // multiplicateur d'usure des pneus (longs relais en essais)
 }
 export function attrsParDefaut(id: string): AttrCourse {
   const p = PILOTE_PAR_ID.get(id)!;
@@ -66,6 +69,8 @@ export interface OptionsCourse {
   pilotes?: Record<string, AttrCourse>;
   equipeDe?: Record<string, string>; // pilote → écurie
   stand?: Record<string, { base: number; ratage: number }>; // par écurie
+  participants?: string[]; // qualif : pilotes encore en lice dans la séance
+  sprint?: boolean;
 }
 function equipesParDefaut(): Record<string, string> {
   const out: Record<string, string> = {};
@@ -143,6 +148,7 @@ export interface Course {
   perf: Perf;
   attrs: Record<string, AttrCourse>;
   stand: Record<string, { base: number; ratage: number }>;
+  sprint: boolean;
 }
 
 const code = (id: string): string => PILOTE_PAR_ID.get(id)?.code ?? id;
@@ -187,12 +193,14 @@ export function qualifier(gp: GrandPrix, rng: Rng, mouille: boolean, opts: Optio
   const equipeDe = opts.equipeDe ?? equipesParDefaut();
   const res: Chrono[] = [];
   for (const [id, ecurie] of Object.entries(equipeDe)) {
+    if (opts.participants && !opts.participants.includes(id)) continue;
     const p = opts.pilotes?.[id] ?? attrsParDefaut(id);
+    const risque = p.risque ?? 0;
     const vitesse = mouille ? p.qualif * 0.4 + p.pluie * 0.6 : p.qualif;
-    let t = gp.tempsTour * 0.93 + (95 - perf[ecurie].voiture) * 0.06 + (95 - vitesse) * 0.035 + p.bonus;
+    let t = gp.tempsTour * 0.93 + (95 - perf[ecurie].voiture) * 0.06 + (95 - vitesse) * 0.035 + p.bonus + (p.bonusQualif ?? 0) - risque * 0.12;
     t += gauss(rng) * (0.05 + (100 - p.regularite) * 0.004) * (mouille ? 2.5 : 1);
     if (mouille) t += 9;
-    if (rng() < 0.02 + (100 - p.regularite) * 0.002) t += 0.6 + rng(); // petite faute
+    if (rng() < (0.02 + (100 - p.regularite) * 0.002) * (risque > 0 ? 3 : risque < 0 ? 0.4 : 1)) t += 0.6 + rng(); // petite faute
     res.push({ pilote: id, temps: t });
   }
   return res.sort((a, b) => a.temps - b.temps);
@@ -227,6 +235,7 @@ export function creerCourse(
     perf,
     attrs: Object.fromEntries(grille.map((id) => [id, opts.pilotes?.[id] ?? attrsParDefaut(id)])),
     stand: opts.stand ?? {},
+    sprint: !!opts.sprint,
   };
   const w = meteo[1] ?? 0;
   grille.forEach((id, i) => {
@@ -331,7 +340,7 @@ function calculerTour(c: Course, v: Voiture, depart: number): void {
   v.rythme = t;
 
   // usure du tour
-  let mUsure = (v.mode === "attaque" ? 1.35 : v.mode === "gestion" ? 0.7 : 1) * (1 + (75 - p.pneus) / 150);
+  let mUsure = (v.mode === "attaque" ? 1.35 : v.mode === "gestion" ? 0.7 : 1) * (1 + (75 - p.pneus) / 150) * (p.usure ?? 1);
   if (v.gomme === "I" && w === 0) mUsure *= 2.5;
   if (v.gomme === "W" && w < 2) mUsure *= 2;
   if (v.bloque) mUsure *= 1.1;
@@ -483,6 +492,7 @@ function tauxUsure(c: Course, g: Gomme): number {
 }
 
 function regleDeuxGommes(c: Course): boolean {
+  if (c.sprint) return false;
   return c.meteo.slice(1, c.tourLeader + 1).every((w) => w === 0);
 }
 
@@ -622,7 +632,7 @@ export interface Ligne {
 
 export function resultat(c: Course): Ligne[] {
   const pen = (v: Voiture): number =>
-    !v.abandon && c.meteo.slice(1, c.gp.tours + 1).every((w) => w === 0) && v.gommesSeches.length < 2 ? 30 : 0;
+    !c.sprint && !v.abandon && c.meteo.slice(1, c.gp.tours + 1).every((w) => w === 0) && v.gommesSeches.length < 2 ? 30 : 0;
   const arrives = c.voitures
     .filter((v) => !v.abandon)
     .sort((a, b) => b.tour - a.tour || (a.arrivee ?? 0) + pen(a) - ((b.arrivee ?? 0) + pen(b)));
@@ -634,7 +644,7 @@ export function resultat(c: Course): Ligne[] {
     if (i === 0) ecart = formatDuree(t);
     else if (v.tour < vainqueur.tour) ecart = `+${vainqueur.tour - v.tour} tour${vainqueur.tour - v.tour > 1 ? "s" : ""}`;
     else ecart = `+${(t - (vainqueur.arrivee ?? 0) - pen(vainqueur)).toFixed(3)} s`;
-    return { pilote: v.pilote, position: i + 1, tours: v.tour, ecart, points: POINTS[i] ?? 0, penalite: pen(v), abandon: null, meilleurTour: v.meilleurTour };
+    return { pilote: v.pilote, position: i + 1, tours: v.tour, ecart, points: (c.sprint ? POINTS_SPRINT : POINTS)[i] ?? 0, penalite: pen(v), abandon: null, meilleurTour: v.meilleurTour };
   });
   for (const v of abandons)
     lignes.push({ pilote: v.pilote, position: null, tours: v.tour, ecart: `Abandon (${v.abandon})`, points: 0, penalite: 0, abandon: v.abandon, meilleurTour: v.meilleurTour });

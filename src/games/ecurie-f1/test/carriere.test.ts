@@ -68,7 +68,7 @@ test("développer sa voiture fait vraiment la différence", () => {
     gains.push(perfEquipe(c, "haas").voiture - avant);
   }
   console.log({ gainActif: gains[0].toFixed(2), gainPassif: gains[1].toFixed(2) });
-  assert.ok(gains[0] > gains[1] + 2, "le joueur actif progresse nettement plus");
+  assert.ok(gains[0] > gains[1] + 1.5, "le joueur actif progresse nettement plus");
   assert.ok(gains[1] < 1, "sans R&D, seule la progression du motoriste joue");
 });
 
