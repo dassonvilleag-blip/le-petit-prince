@@ -117,3 +117,110 @@ export function ecurieDuPilote(piloteId: string): Ecurie {
   if (!e) throw new Error(`pilote sans écurie : ${piloteId}`);
   return e;
 }
+
+// ——— Étape A : usine, argent, sponsors ———
+
+// Profil d'un circuit : part de la puissance moteur, de l'appui aéro et de la
+// mécanique (châssis, suspension) dans la performance. Somme = 1.
+export const PROFILS: Record<string, [number, number, number]> = {
+  australie: [0.35, 0.35, 0.3],
+  chine: [0.35, 0.4, 0.25],
+  japon: [0.25, 0.5, 0.25],
+  bahrein: [0.4, 0.3, 0.3],
+  arabie: [0.5, 0.25, 0.25],
+  miami: [0.4, 0.3, 0.3],
+  canada: [0.45, 0.2, 0.35],
+  monaco: [0.05, 0.5, 0.45],
+  espagne: [0.25, 0.5, 0.25],
+  autriche: [0.45, 0.3, 0.25],
+  silverstone: [0.3, 0.5, 0.2],
+  belgique: [0.45, 0.35, 0.2],
+  hongrie: [0.15, 0.5, 0.35],
+  paysbas: [0.2, 0.5, 0.3],
+  italie: [0.6, 0.15, 0.25],
+  madrid: [0.35, 0.35, 0.3],
+  bakou: [0.55, 0.2, 0.25],
+  singapour: [0.1, 0.5, 0.4],
+  austin: [0.35, 0.4, 0.25],
+  mexique: [0.35, 0.4, 0.25],
+  bresil: [0.35, 0.35, 0.3],
+  lasvegas: [0.6, 0.15, 0.25],
+  qatar: [0.3, 0.5, 0.2],
+  abudhabi: [0.4, 0.35, 0.25],
+};
+
+export type Piece = "aeroAv" | "aeroAr" | "plancher" | "chassis" | "suspension" | "refroid";
+export const PIECES: { id: Piece; nom: string; famille: "aero" | "meca" | "fiab"; aide: string }[] = [
+  { id: "aeroAv", nom: "Aileron avant", famille: "aero", aide: "appui dans les virages lents et moyens" },
+  { id: "aeroAr", nom: "Aileron arrière", famille: "aero", aide: "appui et traînée en ligne droite" },
+  { id: "plancher", nom: "Fond plat", famille: "aero", aide: "la plus grosse source d'appui de la voiture" },
+  { id: "chassis", nom: "Châssis", famille: "meca", aide: "rigidité, poids, comportement général" },
+  { id: "suspension", nom: "Suspension", famille: "meca", aide: "motricité, vibreurs, usure des pneus" },
+  { id: "refroid", nom: "Refroidissement", famille: "fiab", aide: "fiabilité et tenue dans la chaleur" },
+];
+
+export interface Motoriste {
+  nom: string;
+  puissance: number;
+  fiabilite: number;
+}
+export const MOTORISTES: Record<string, Motoriste> = {
+  Mercedes: { nom: "Mercedes", puissance: 94, fiabilite: 90 },
+  Ferrari: { nom: "Ferrari", puissance: 92, fiabilite: 86 },
+  "Red Bull Ford": { nom: "Red Bull Ford", puissance: 89, fiabilite: 80 },
+  Audi: { nom: "Audi", puissance: 86, fiabilite: 78 },
+  Honda: { nom: "Honda", puissance: 84, fiabilite: 74 },
+};
+
+export type Taille = "grande" | "moyenne" | "petite";
+export interface Economie {
+  taille: Taille;
+  tresorerie: number; // M$ au départ
+  masseSalariale: number; // M$ par semaine, staff (dans le plafond)
+  installations: { soufflerie: number; simulateur: number; usine: number }; // niveaux 1-5
+}
+export const ECONOMIE: Record<string, Economie> = {
+  mercedes: { taille: "grande", tresorerie: 90, masseSalariale: 2.3, installations: { soufflerie: 5, simulateur: 5, usine: 4 } },
+  ferrari: { taille: "grande", tresorerie: 95, masseSalariale: 2.3, installations: { soufflerie: 4, simulateur: 5, usine: 5 } },
+  mclaren: { taille: "grande", tresorerie: 80, masseSalariale: 2.3, installations: { soufflerie: 5, simulateur: 4, usine: 4 } },
+  redbull: { taille: "grande", tresorerie: 90, masseSalariale: 2.3, installations: { soufflerie: 4, simulateur: 5, usine: 5 } },
+  haas: { taille: "petite", tresorerie: 30, masseSalariale: 1.4, installations: { soufflerie: 2, simulateur: 2, usine: 2 } },
+  alpine: { taille: "moyenne", tresorerie: 55, masseSalariale: 1.9, installations: { soufflerie: 3, simulateur: 3, usine: 4 } },
+  racingbulls: { taille: "moyenne", tresorerie: 45, masseSalariale: 1.7, installations: { soufflerie: 3, simulateur: 4, usine: 3 } },
+  williams: { taille: "moyenne", tresorerie: 50, masseSalariale: 1.8, installations: { soufflerie: 3, simulateur: 3, usine: 3 } },
+  audi: { taille: "moyenne", tresorerie: 70, masseSalariale: 2, installations: { soufflerie: 3, simulateur: 3, usine: 4 } },
+  aston: { taille: "grande", tresorerie: 85, masseSalariale: 2.2, installations: { soufflerie: 5, simulateur: 4, usine: 5 } },
+  cadillac: { taille: "petite", tresorerie: 60, masseSalariale: 1.6, installations: { soufflerie: 2, simulateur: 3, usine: 3 } },
+};
+
+// Salaires annuels des pilotes (M$, hors plafond). Valeurs de jeu.
+export const SALAIRES: Record<string, number> = {
+  verstappen: 55, hamilton: 50, leclerc: 34, norris: 30, russell: 25, piastri: 20, alonso: 20, sainz: 12,
+  stroll: 10, gasly: 10, albon: 10, ocon: 8, perez: 8, antonelli: 5, hulkenberg: 6, bottas: 6,
+  hadjar: 3, bearman: 3, lawson: 3, colapinto: 2, bortoleto: 2, lindblad: 1,
+};
+
+export const PLAFOND = 215; // M$ par saison
+
+// Primes de la FOM selon le classement constructeurs (M$ par saison).
+export const PRIMES = [140, 128, 118, 108, 100, 92, 85, 78, 72, 66, 60];
+
+// Marques de sponsors (fictives).
+export const MARQUES: { nom: string; secteur: string }[] = [
+  { nom: "Voltara Énergie", secteur: "énergie" },
+  { nom: "NovaBank", secteur: "banque" },
+  { nom: "Kestrel Montres", secteur: "horlogerie" },
+  { nom: "Arcadia Cloud", secteur: "informatique" },
+  { nom: "Solenne Parfums", secteur: "luxe" },
+  { nom: "Brava Cola", secteur: "boisson" },
+  { nom: "Helix Telecom", secteur: "télécoms" },
+  { nom: "Orbis Airlines", secteur: "aérien" },
+  { nom: "Quartzline", secteur: "électronique" },
+  { nom: "Pneumatix Lubrifiants", secteur: "lubrifiants" },
+  { nom: "Lumen Crypto", secteur: "crypto" },
+  { nom: "Altavia Assurances", secteur: "assurance" },
+  { nom: "Tempo Logistique", secteur: "transport" },
+  { nom: "Mistral Eaux", secteur: "boisson" },
+  { nom: "Vantage Gaming", secteur: "jeux vidéo" },
+  { nom: "Corsa Pneus Route", secteur: "automobile" },
+];

@@ -1,7 +1,12 @@
-// Écurie F1 — la carrière : écurie choisie, saison, résultats, classements.
+// Écurie F1 — la carrière : le temps qui passe (semaine après semaine jusqu'au
+// Grand Prix suivant), les messages, les résultats et les classements.
+// L'usine (usine.ts) et l'argent (argent.ts) branchent leur logique ici.
 
-import { CALENDRIER, ECURIES, PILOTES, SAISON, ecurieDuPilote } from "./data.ts";
+import { CALENDRIER, ECONOMIE, ECURIES, MOTORISTES, PILOTES, SAISON, ecurieDuPilote, type Piece } from "./data.ts";
 import type { Ligne } from "./sim.ts";
+import { ajouterJours, joursEntre, poster } from "./outils.ts";
+import { heuresParSemaine, nouvellesVoitures, piecesInitiales, semaineUsine, type Ambition, type Installation } from "./usine.ts";
+import { argentApresCourse, argentFinDeSaison, finDeMois, repondreSponsor, semaineArgent, sponsorsInitiaux } from "./argent.ts";
 
 export const CLE = "ecurie-f1:carriere";
 
@@ -20,29 +25,177 @@ export interface Saison {
   pointsEcurie: number;
 }
 
+export interface Message {
+  id: number;
+  date: string;
+  de: string;
+  sujet: string;
+  corps: string;
+  lu: boolean;
+  important: boolean;
+  actions?: { label: string; code: string }[];
+  fait?: string; // réponse donnée (ou « offre expirée »)
+}
+
+export interface Projet {
+  id: number;
+  piece: Piece;
+  ambition: Ambition;
+  progression: number; // 0 → 1
+  debut: string;
+}
+
+export interface Ecriture {
+  date: string;
+  libelle: string;
+  montant: number; // M$, négatif = dépense
+  categorie: string;
+  plafond: boolean; // compte dans le plafond budgétaire
+}
+
+export interface ContratSponsor {
+  id: number;
+  nom: string;
+  secteur: string;
+  principal: boolean;
+  valeur: number; // M$ par an
+  objectif: { type: "rang"; rang: number } | { type: "podiums"; n: number } | { type: "points"; n: number };
+  bonusPodium: number;
+  satisfaction: number; // 0-100
+  fin: number; // dernière saison du contrat
+  expire?: string; // pour une offre : date limite de réponse
+  alerte?: boolean;
+}
+
 export interface Carriere {
-  v: 1;
+  v: 2;
   ecurie: string;
   annee: number;
   gpIndex: number; // prochain Grand Prix à courir
   graine: number;
   resultats: ResultatGP[];
   palmares: Saison[];
+  date: string;
+  prochainId: number;
+  messages: Message[];
+  // usine
+  pieces: Record<string, Record<Piece, number>>; // toutes les écuries
+  moteurs: Record<string, { puissance: number; fiabilite: number }>;
+  projets: Projet[];
+  heures: number; // heures de soufflerie disponibles
+  effortFutur: number; // part des ressources sur la voiture de l'an prochain
+  futur: Record<string, number>;
+  installations: Record<Installation, number>;
+  chantier: { type: Installation; reste: number } | null;
+  // argent
+  tresorerie: number;
+  depensesPlafond: number;
+  journal: Ecriture[];
+  sponsors: ContratSponsor[];
+  offres: ContratSponsor[];
+  rangPrecedent: number;
+  rangsPrecedents: Record<string, number>;
+  alertePlafond: boolean;
+  alerteTresorerie: boolean;
+  podiumsSaison: number;
+}
+
+// ——— Création, sauvegarde ———
+
+function rangsInitiaux(): Record<string, number> {
+  const tri = [...ECURIES].sort((a, b) => b.voiture - a.voiture);
+  return Object.fromEntries(tri.map((e, i) => [e.id, i + 1]));
 }
 
 export function nouvelleCarriere(ecurie: string): Carriere {
-  return { v: 1, ecurie, annee: SAISON, gpIndex: 0, graine: Math.floor(Math.random() * 1e9), resultats: [], palmares: [] };
+  const rangs = rangsInitiaux();
+  const eco = ECONOMIE[ecurie];
+  const c: Carriere = {
+    v: 2,
+    ecurie,
+    annee: SAISON,
+    gpIndex: 0,
+    graine: Math.floor(Math.random() * 1e9),
+    resultats: [],
+    palmares: [],
+    date: `${SAISON}-01-12`,
+    prochainId: 1,
+    messages: [],
+    pieces: piecesInitiales(),
+    moteurs: Object.fromEntries(Object.entries(MOTORISTES).map(([k, m]) => [k, { puissance: m.puissance, fiabilite: m.fiabilite }])),
+    projets: [],
+    heures: 0,
+    effortFutur: 0,
+    futur: {},
+    installations: { ...eco.installations },
+    chantier: null,
+    tresorerie: eco.tresorerie,
+    depensesPlafond: 0,
+    journal: [],
+    sponsors: [],
+    offres: [],
+    rangPrecedent: rangs[ecurie],
+    rangsPrecedents: rangs,
+    alertePlafond: false,
+    alerteTresorerie: false,
+    podiumsSaison: 0,
+  };
+  c.heures = heuresParSemaine(rangs[ecurie]) * 3;
+  sponsorsInitiaux(c, rangs[ecurie]);
+  messagesDeBienvenue(c);
+  return c;
+}
+
+function messagesDeBienvenue(c: Carriere): void {
+  const e = ECURIES.find((x) => x.id === c.ecurie)!;
+  const r = c.rangPrecedent;
+  poster(
+    c,
+    "Direction technique",
+    "L'usine attend tes ordres",
+    `Bienvenue à l'usine. La voiture est découpée en six grandes pièces : ailerons avant et arrière, fond plat, châssis, suspension et refroidissement. Chaque projet de R&D coûte de l'argent, prend des semaines et peut rater.\nLes pièces aéro consomment des heures de soufflerie : la FIA en donne moins aux écuries de tête qu'à celles du fond.\nLes rivaux développent aussi leur voiture. Si on ne fait rien, on recule.`,
+    { important: true },
+  );
+  poster(
+    c,
+    "Direction financière",
+    "Le budget de la saison",
+    `Trésorerie de départ : ${c.tresorerie} M$. Le plafond budgétaire de la FIA est de 215 M$ : salaires du personnel, R&D, logistique et réparations comptent dedans. Les salaires des pilotes et les travaux dans les installations n'y comptent pas.\nChaque fin de mois, les sponsors et les primes de la FOM nous versent leur part.`,
+  );
+  poster(
+    c,
+    "Le propriétaire",
+    `Bienvenue chez ${e.nom}`,
+    `Te voilà team principal de ${e.nom}. On a fini P${r} chez les constructeurs l'an dernier : on attend au minimum la même chose. Le premier Grand Prix est en Australie le 8 mars, d'ici là il y a de quoi faire à l'usine.`,
+    { important: true },
+  );
 }
 
 export function charger(): Carriere | null {
   try {
     const brut = localStorage.getItem(CLE);
     if (!brut) return null;
-    const c = JSON.parse(brut) as Carriere;
-    return c.v === 1 && ECURIES.some((e) => e.id === c.ecurie) ? c : null;
+    const c = JSON.parse(brut) as Carriere | (Omit<Carriere, "v"> & { v: 1 });
+    if (!ECURIES.some((e) => e.id === c.ecurie)) return null;
+    if (c.v === 2) return c;
+    if (c.v === 1) return migrerV1(c);
+    return null;
   } catch {
     return null;
   }
+}
+
+function migrerV1(vieille: { ecurie: string; annee: number; gpIndex: number; graine: number; resultats: ResultatGP[]; palmares: Saison[] }): Carriere {
+  const c = nouvelleCarriere(vieille.ecurie);
+  c.annee = vieille.annee;
+  c.gpIndex = vieille.gpIndex;
+  c.graine = vieille.graine;
+  c.resultats = vieille.resultats;
+  c.palmares = vieille.palmares;
+  c.date = c.gpIndex > 0 ? ajouterJours(dateGP(c, c.gpIndex - 1), 1) : `${c.annee}-01-12`;
+  c.podiumsSaison = c.resultats.reduce((s, r) => s + r.lignes.filter((l) => l.ecurie === c.ecurie && l.position !== null && l.position <= 3).length, 0);
+  sauver(c);
+  return c;
 }
 
 export function sauver(c: Carriere): void {
@@ -66,16 +219,91 @@ export function graineGP(c: Carriere, salt = 0): number {
   return (c.graine + c.annee * 7919 + c.gpIndex * 104729 + salt * 15485863) >>> 0;
 }
 
+// ——— Le temps ———
+
+export function dateGP(c: Carriere, i: number): string {
+  return `${c.annee}${CALENDRIER[i].date.slice(4)}`;
+}
+export function vendrediGP(c: Carriere): string {
+  return ajouterJours(dateGP(c, c.gpIndex), -2);
+}
+
+export function rangsActuels(c: Carriere): Record<string, number> {
+  if (c.resultats.length < 3) return c.rangsPrecedents;
+  return Object.fromEntries(classementEcuries(c).map((r, i) => [r.ecurie, i + 1]));
+}
+
+const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+
+function avancerJours(c: Carriere, n: number): void {
+  const moisAvant = c.date.slice(0, 7);
+  c.date = ajouterJours(c.date, n);
+  const f = n / 7;
+  const rangs = rangsActuels(c);
+  semaineUsine(c, f, rangs);
+  semaineArgent(c, f, rangs[c.ecurie]);
+  if (c.date.slice(0, 7) !== moisAvant) finDeMois(c, MOIS[Number(moisAvant.slice(5, 7)) - 1]);
+}
+
+export type Arret = "gp" | "message" | "fin";
+
+// Fait avancer le temps jusqu'au vendredi du prochain Grand Prix, en s'arrêtant
+// dès qu'un message important arrive (comme le bouton « Continuer » de FM).
+export function continuer(c: Carriere): Arret {
+  if (saisonFinie(c)) return "fin";
+  const cible = vendrediGP(c);
+  for (let garde = 0; garde < 80 && c.date < cible; garde++) {
+    const dernier = c.messages[0]?.id ?? 0;
+    avancerJours(c, Math.min(7, joursEntre(c.date, cible)));
+    if (c.messages.some((m) => m.id > dernier && m.important)) {
+      sauver(c);
+      return "message";
+    }
+  }
+  sauver(c);
+  return "gp";
+}
+
+export function auWeekEnd(c: Carriere): boolean {
+  return !saisonFinie(c) && c.date >= vendrediGP(c);
+}
+
+export function agir(c: Carriere, idMessage: number, code: string): void {
+  const m = c.messages.find((x) => x.id === idMessage);
+  if (!m || m.fait) return;
+  m.lu = true;
+  const [type, id, choix] = code.split(":");
+  if (type === "sponsor") repondreSponsor(c, Number(id), choix === "oui");
+  if (!m.fait) m.fait = m.actions?.find((a) => a.code === code)?.label ?? "fait";
+  sauver(c);
+}
+
+// ——— Courses ———
+
 export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, record: string | null): void {
+  const i = c.gpIndex;
   c.resultats.push({
-    gp: CALENDRIER[c.gpIndex].id,
+    gp: CALENDRIER[i].id,
     pole,
     record,
     lignes: lignes.map((l) => ({ pilote: l.pilote, ecurie: ecurieDuPilote(l.pilote).id, position: l.position, points: l.points })),
   });
+  const miens = lignes.filter((l) => ecurieDuPilote(l.pilote).id === c.ecurie);
+  const podiums = miens.filter((l) => l.position !== null && l.position <= 3).length;
+  const accidents = miens.filter((l) => l.abandon === "accident").length;
+  c.podiumsSaison += podiums;
   c.gpIndex++;
+  c.date = ajouterJours(dateGP(c, i), 1);
+  const ecuries = classementEcuries(c);
+  const rang = ecuries.findIndex((r) => r.ecurie === c.ecurie) + 1;
+  const points = ecuries[rang - 1].points;
+  argentApresCourse(c, podiums, accidents, rang, points);
+  const bilan = miens.map((l) => `${PILOTES.find((p) => p.id === l.pilote)!.nom} : ${l.position ? `P${l.position}` : `abandon (${l.abandon})`}${l.points ? `, ${l.points} pts` : ""}`).join("\n");
+  poster(c, "Débriefing", `${CALENDRIER[i].nom} : le bilan`, `${bilan}\nNous sommes P${rang} au championnat constructeurs avec ${points} points.${accidents ? "\nLes réparations après accident sont passées dans le budget." : ""}`);
   sauver(c);
 }
+
+// ——— Classements ———
 
 export interface RangPilote {
   pilote: string;
@@ -146,8 +374,17 @@ export function saisonSuivante(c: Carriere): void {
     rangEcurie: rang + 1,
     pointsEcurie: ecuries[rang].points,
   });
+  argentFinDeSaison(c, rang + 1, ecuries[rang].points);
+  c.rangsPrecedents = Object.fromEntries(ecuries.map((r, i) => [r.ecurie, i + 1]));
+  c.rangPrecedent = rang + 1;
+  const texteVoiture = nouvellesVoitures(c);
   c.annee++;
   c.gpIndex = 0;
   c.resultats = [];
+  c.podiumsSaison = 0;
+  c.journal = [];
+  c.date = `${c.annee}-01-12`;
+  poster(c, "Direction technique", `La voiture ${c.annee} est prête`, `Les écarts se resserrent avec la nouvelle voiture, comme chaque hiver. ${texteVoiture}`, { important: true });
+  poster(c, "Le propriétaire", `Saison ${c.annee}`, `On a fini P${rang + 1} l'an dernier. Cette saison, je veux au moins aussi bien.`, { important: true });
   sauver(c);
 }

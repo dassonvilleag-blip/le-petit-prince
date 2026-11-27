@@ -33,6 +33,15 @@ const LENTEUR_PLUIE = [0, 6, 11];
 
 export type Rng = () => number;
 
+// Performance du moment de chaque écurie (voiture, fiabilité), calculée par
+// la carrière à partir des pièces ; par défaut, les notes de data.ts.
+export type Perf = Record<string, { voiture: number; fiabilite: number }>;
+export function perfParDefaut(): Perf {
+  const p: Perf = {};
+  for (const e of ECURIE_PAR_ID.values()) p[e.id] = { voiture: e.voiture, fiabilite: e.fiabilite };
+  return p;
+}
+
 export function creerRng(graine: number): Rng {
   let a = graine >>> 0;
   return () => {
@@ -100,6 +109,7 @@ export interface Course {
   fini: boolean;
   evenements: Evenement[];
   record: { pilote: string; temps: number } | null;
+  perf: Perf;
 }
 
 const code = (id: string): string => PILOTE_PAR_ID.get(id)?.code ?? id;
@@ -139,12 +149,12 @@ export interface Chrono {
   temps: number;
 }
 
-export function qualifier(gp: GrandPrix, rng: Rng, mouille: boolean): Chrono[] {
+export function qualifier(gp: GrandPrix, rng: Rng, mouille: boolean, perf: Perf = perfParDefaut()): Chrono[] {
   const res: Chrono[] = [];
   for (const e of ECURIE_PAR_ID.values()) {
     for (const id of e.pilotes) {
       const p = PILOTE_PAR_ID.get(id)!;
-      let t = gp.tempsTour * 0.93 + (95 - e.voiture) * 0.06 + (95 - p.talent) * 0.035;
+      let t = gp.tempsTour * 0.93 + (95 - perf[e.id].voiture) * 0.06 + (95 - p.talent) * 0.035;
       t += gauss(rng) * (0.05 + (100 - p.regularite) * 0.004) * (mouille ? 2.5 : 1);
       if (mouille) t += 9;
       if (rng() < 0.02 + (100 - p.regularite) * 0.002) t += 0.6 + rng(); // petite faute
@@ -163,6 +173,7 @@ export function creerCourse(
   gommesJoueur: Record<string, Gomme>,
   meteo: number[],
   graine: number,
+  perf: Perf = perfParDefaut(),
 ): Course {
   const rng = creerRng(graine);
   const c: Course = {
@@ -177,6 +188,7 @@ export function creerCourse(
     fini: false,
     evenements: [],
     record: null,
+    perf,
   };
   const w = meteo[1] ?? 0;
   grille.forEach((id, i) => {
@@ -251,7 +263,7 @@ function calculerTour(c: Course, v: Voiture, depart: number): void {
   const g = GOMMES[v.gomme];
   const premier = v.tour === 0;
 
-  let t = gp.tempsTour + (95 - e.voiture) * 0.06 + (95 - p.talent) * 0.03 + g.rythme;
+  let t = gp.tempsTour + (95 - c.perf[e.id].voiture) * 0.06 + (95 - p.talent) * 0.03 + g.rythme;
   t += 1.6 * v.usure + Math.max(0, v.usure - 0.75) * 12;
   t += 2.5 * (1 - v.tour / gp.tours); // carburant
   t += PENALITE_METEO[v.gomme][w] + LENTEUR_PLUIE[w];
@@ -263,7 +275,7 @@ function calculerTour(c: Course, v: Voiture, depart: number): void {
   // petites fautes, accidents, pannes
   const risque = (1 + (100 - p.regularite) / 25) * (v.mode === "attaque" ? 1.8 : 1) * (1 + w * 1.5) * (premier ? 4 : 1);
   const pAccident = 0.00035 * gp.safetyCar * risque;
-  const pPanne = 0.00007 * (100 - e.fiabilite);
+  const pPanne = 0.00007 * Math.max(5, 100 - c.perf[e.id].fiabilite);
   const r = rng();
   v.abandonA = null;
   if (!c.sc && r < pAccident) {
