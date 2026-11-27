@@ -23,6 +23,7 @@ import { STAFF_REEL, type StaffReel } from "./monde.ts";
 import { noteRival } from "./staff.ts";
 import { aLaLicence, pointsSL } from "./jeunes.ts";
 import { risqueMoteur, unite } from "./reglement.ts";
+import { retardPilote } from "./production.ts";
 import { ajouterJours, choisir, ecrire, entre, hasard, m$, poster } from "./outils.ts";
 
 export type Statut = "n1" | "egal" | "n2";
@@ -207,6 +208,7 @@ export function attrsCourse(c: Carriere, id: string): AttrCourse {
   if (siege >= 0) {
     bonus += (65 - p.moral) * 0.004;
     bonus -= (noteStaff(c, siege === 0 ? "inge1" : "inge2") - 12) * 0.015;
+    bonus += retardPilote(c, id); // évolution pas encore montée, pièces de rechange manquantes
   }
   return {
     qualif: a.qualif * 5,
