@@ -7,6 +7,7 @@
 // derrière, on peut décider à ce moment-là si celle de derrière la double ou
 // reste coincée, et les courbes ne se croisent jamais par erreur.
 
+import { virage } from "./circuits.ts";
 import { ECURIE_PAR_ID, PILOTE_PAR_ID, POINTS, POINTS_SPRINT, type GrandPrix } from "./data.ts";
 
 export type Gomme = "S" | "M" | "H" | "I" | "W";
@@ -367,7 +368,7 @@ function calculerTour(c: Course, v: Voiture, depart: number): void {
   } else if (r < pAccident * 5 + pPanne) {
     const perte = 3 + rng() * 6;
     t += perte;
-    if (v.joueur || v.tour < 3) evt(c, `🌀 Tête-à-queue de ${code(v.pilote)}, il perd ${perte.toFixed(0)} s`, "incident", v.joueur);
+    if (v.joueur || v.tour < 3) evt(c, `🌀 Tête-à-queue de ${code(v.pilote)} ${virage(gp.id, rng())}, il perd ${perte.toFixed(0)} s`, "incident", v.joueur);
   }
   v.rythme = t;
 
@@ -452,7 +453,7 @@ function interaction(c: Course, v: Voiture, devant: Voiture, fin: number, premie
     }
     reussi = c.rng() < Math.min(0.85, Math.max(0.01, p));
     // tentative ratée : parfois, c'est l'accrochage
-    if (!reussi && c.rng() < 0.02 * (v.mode === "attaque" ? 1.6 : 1) * (premier ? 2 : 1)) {
+    if (!reussi && c.rng() < 0.007 * (v.mode === "attaque" ? 1.6 : 1) * (premier ? 1.5 : 1)) {
       devant.fin += 2 + c.rng() * 2;
       devant.usure += 0.25;
       const fautif = c.rng() < 0.7;
@@ -460,7 +461,7 @@ function interaction(c: Course, v: Voiture, devant: Voiture, fin: number, premie
         v.penalites += 10;
         v.permis += 2;
       }
-      evt(c, `💥 Contact entre ${code(v.pilote)} et ${code(devant.pilote)} !${fautif ? ` 10 s de pénalité et 2 points sur le permis pour ${code(v.pilote)}` : " Fait de course selon les commissaires"}`, "incident", v.joueur || devant.joueur);
+      evt(c, `💥 Contact entre ${code(v.pilote)} et ${code(devant.pilote)} ${virage(c.gp.id, c.rng())} !${fautif ? ` 10 s de pénalité et 2 points sur le permis pour ${code(v.pilote)}` : " Fait de course selon les commissaires"}`, "incident", v.joueur || devant.joueur);
       v.bloque = true;
       return devant.fin + 1.5;
     }
@@ -471,7 +472,7 @@ function interaction(c: Course, v: Voiture, devant: Voiture, fin: number, premie
     v.bloque = false;
     if (!premier && !devant.auStand && (v.joueur || devant.joueur)) {
       const pos = positionDe(c, devant);
-      evt(c, `⚔️ ${code(v.pilote)} dépasse ${code(devant.pilote)} pour la P${pos}`, "depassement", v.joueur || devant.joueur);
+      evt(c, `⚔️ ${code(v.pilote)} dépasse ${code(devant.pilote)} pour la P${pos} ${virage(c.gp.id, c.rng())}`, "depassement", v.joueur || devant.joueur);
     }
     return fin;
   }
