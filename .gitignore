@@ -3,3 +3,5 @@ dist/
 .DS_Store
 .vite/
 .superpowers/
+.worktrees/
+outils/atelier-royaumes/sortie/
