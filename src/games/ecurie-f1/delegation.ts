@@ -9,6 +9,7 @@ import { choisir, hasard, m$, poster } from "./outils.ts";
 import { AMBITIONS, EFFORTS, emplacements, lancerProjet, peutLancer, type Ambition } from "./usine.ts";
 import { PLACES_ACADEMIE, STATUTS, agePilote, demandeSalaire, faireOffre, mesPilotesIds, noteGlobale, recruterJeune, repondreContre, type Statut } from "./equipe.ts";
 import { repondreSponsor } from "./argent.ts";
+import { lancerMission, potentielEstime } from "./jeunes.ts";
 import { PDG_COMMERCIAL, PROFILS_ECURIES } from "./monde.ts";
 import { PILOTE_PAR_ID } from "./data.ts";
 
@@ -17,7 +18,7 @@ export const TACHES: { id: Tache; nom: string; role: Role | "attache"; aide: str
   { id: "rd", nom: "Développement de la voiture", role: "dt", aide: "lance les projets de R&D et prépare la voiture de l'an prochain. Il te demande ton accord avant un gros package." },
   { id: "sponsors", nom: "Sponsors", role: "commercial", aide: "répond aux offres de sponsoring et choisit les meilleurs partenaires." },
   { id: "contrats", nom: "Contrats des pilotes", role: "sportif", aide: "propose les prolongations et les recrues, répond aux contre-offres. Il te demande ton accord avant toute offre." },
-  { id: "academie", nom: "Académie", role: "sportif", aide: "recrute les jeunes les plus prometteurs quand une place se libère." },
+  { id: "academie", nom: "Académie et recrutement", role: "sportif", aide: "envoie le recruteur en mission et recrute les jeunes les plus prometteurs quand une place se libère." },
   { id: "weekend", nom: "Essais et qualifications", role: "stratege", aide: "choisit les programmes d'essais et la prise de risque en qualif, et met les ingénieurs en mode auto pendant la course. Tu peux toujours regarder et reprendre la main." },
   { id: "presse", nom: "Conférences de presse", role: "attache", aide: "l'attaché de presse répond à ta place, sans jamais rien promettre." },
 ];
@@ -73,6 +74,10 @@ export function semaineDelegation(c: Carriere): void {
   if (delegue(c, "sponsors")) deleguerSponsors(c);
   if (delegue(c, "contrats")) deleguerContrats(c);
   if (delegue(c, "academie") && hasard() < 0.3) deleguerAcademie(c);
+  if (delegue(c, "academie") && !c.mission && c.staff.scout) {
+    const serie = choisir(["F2", "F3", "regional"] as const);
+    if (!lancerMission(c, serie, 4)) journal(c, `${c.staff.scout.nom} part observer ${serie === "regional" ? "les championnats régionaux" : `la ${serie}`} pendant 4 semaines.`);
+  }
   // rapport mensuel
   const mois = c.date.slice(0, 7);
   if (c.moisRapport && c.moisRapport !== mois && c.journalDeleg?.length) {
@@ -180,11 +185,11 @@ function deleguerAcademie(c: Carriere): void {
   if (c.academie.length >= PLACES_ACADEMIE || c.tresorerie < 10) return;
   const dispo = Object.values(c.pilotes)
     .filter((p) => !p.retraite && !p.contrat.ecurie && !p.academie && agePilote(c, p) <= 22)
-    .sort((a, b) => b.potentiel - a.potentiel);
+    .sort((a, b) => potentielEstime(c, b).max + potentielEstime(c, b).min - potentielEstime(c, a).max - potentielEstime(c, a).min);
   if (!dispo.length) return;
   const p = note(c, "sportif") >= 15 ? dispo[0] : choisir(dispo.slice(0, 3));
   if (recruterJeune(c, p.id)) return;
-  journal(c, `${c.staff.sportif?.nom ?? "Le directeur sportif"} recrute ${PILOTE_PAR_ID.get(p.id)?.nom} à l'académie (potentiel ${p.potentiel.toFixed(1)}).`);
+  journal(c, `${c.staff.sportif?.nom ?? "Le directeur sportif"} recrute ${PILOTE_PAR_ID.get(p.id)?.nom} à l'académie (potentiel estimé ${potentielEstime(c, p).texte}).`);
 }
 
 // Réponse du joueur à une demande d'accord.

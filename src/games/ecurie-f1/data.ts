@@ -261,6 +261,44 @@ export const JEUNES: Pilote[] = [
   { id: "tsolov", nom: "Nikola Tsolov", code: "TSO", numero: 47, pays: "🇧🇬", talent: 71, regularite: 70 },
 ];
 
+// Les espoirs des formules de promotion (F2, F3) : vrais noms, niveau estimé.
+export const ESPOIRS: Pilote[] = [
+  { id: "verschoor", nom: "Richard Verschoor", code: "VRS", numero: 60, pays: "🇳🇱", talent: 75, regularite: 73 },
+  { id: "crawford", nom: "Jak Crawford", code: "CRA", numero: 61, pays: "🇺🇸", talent: 74, regularite: 72 },
+  { id: "montoya", nom: "Sebastián Montoya", code: "MON", numero: 62, pays: "🇨🇴", talent: 71, regularite: 69 },
+  { id: "stanek", nom: "Roman Staněk", code: "STA", numero: 63, pays: "🇨🇿", talent: 70, regularite: 68 },
+  { id: "maini", nom: "Kush Maini", code: "MAI", numero: 64, pays: "🇮🇳", talent: 71, regularite: 69 },
+  { id: "durksen", nom: "Joshua Dürksen", code: "DUR", numero: 65, pays: "🇵🇾", talent: 72, regularite: 70 },
+  { id: "marti", nom: "Pepe Martí", code: "MRT", numero: 66, pays: "🇪🇸", talent: 72, regularite: 70 },
+  { id: "goethe", nom: "Oliver Goethe", code: "GOE", numero: 67, pays: "🇩🇪", talent: 70, regularite: 68 },
+  { id: "miyata", nom: "Ritomo Miyata", code: "MIY", numero: 68, pays: "🇯🇵", talent: 71, regularite: 69 },
+  { id: "cordeel", nom: "Amaury Cordeel", code: "COR", numero: 69, pays: "🇧🇪", talent: 67, regularite: 65 },
+  { id: "villagomez", nom: "Rafael Villagómez", code: "VIL", numero: 70, pays: "🇲🇽", talent: 67, regularite: 65 },
+  { id: "bennett", nom: "John Bennett", code: "BEN", numero: 71, pays: "🇬🇧", talent: 68, regularite: 66 },
+  { id: "shields", nom: "Cian Shields", code: "SHI", numero: 72, pays: "🇬🇧", talent: 66, regularite: 64 },
+  { id: "meguetounif", nom: "Sami Meguetounif", code: "MEG", numero: 73, pays: "🇫🇷", talent: 68, regularite: 66 },
+  { id: "camara", nom: "Rafael Câmara", code: "CÂM", numero: 74, pays: "🇧🇷", talent: 72, regularite: 70 },
+  { id: "ugochukwu", nom: "Ugo Ugochukwu", code: "UGO", numero: 75, pays: "🇺🇸", talent: 70, regularite: 68 },
+  { id: "taponen", nom: "Tuukka Taponen", code: "TAP", numero: 76, pays: "🇫🇮", talent: 70, regularite: 68 },
+  { id: "boya", nom: "Mari Boya", code: "BOY", numero: 77, pays: "🇪🇸", talent: 68, regularite: 66 },
+  { id: "leon", nom: "Noel León", code: "LEÓ", numero: 78, pays: "🇲🇽", talent: 69, regularite: 67 },
+  { id: "wurz", nom: "Charlie Wurz", code: "WUR", numero: 79, pays: "🇦🇹", talent: 67, regularite: 65 },
+  { id: "badoer", nom: "Brando Badoer", code: "BAD", numero: 80, pays: "🇮🇹", talent: 66, regularite: 64 },
+  { id: "tramnitz", nom: "Tim Tramnitz", code: "TRA", numero: 81, pays: "🇩🇪", talent: 69, regularite: 67 },
+  { id: "stenshorne", nom: "Martinius Stenshorne", code: "STE", numero: 82, pays: "🇳🇴", talent: 69, regularite: 67 },
+  { id: "vanhoepen", nom: "Laurens van Hoepen", code: "HOE", numero: 83, pays: "🇳🇱", talent: 68, regularite: 66 },
+  { id: "bedrin", nom: "Nikita Bedrin", code: "BED", numero: 84, pays: "🇮🇹", talent: 67, regularite: 65 },
+  { id: "voisin", nom: "Callum Voisin", code: "VOI", numero: 85, pays: "🇬🇧", talent: 67, regularite: 65 },
+  { id: "ramos", nom: "Santiago Ramos", code: "RAM", numero: 86, pays: "🇲🇽", talent: 66, regularite: 64 },
+  { id: "nael", nom: "Théophile Naël", code: "NAE", numero: 87, pays: "🇫🇷", talent: 67, regularite: 65 },
+  { id: "giusti", nom: "Alessandro Giusti", code: "GIU", numero: 88, pays: "🇫🇷", talent: 68, regularite: 66 },
+  { id: "wharton", nom: "James Wharton", code: "WHA", numero: 89, pays: "🇦🇺", talent: 69, regularite: 67 },
+  { id: "ho", nom: "Christian Ho", code: "HO", numero: 90, pays: "🇸🇬", talent: 66, regularite: 64 },
+  { id: "inthraphuvasak", nom: "Tasanapol Inthraphuvasak", code: "INT", numero: 91, pays: "🇹🇭", talent: 66, regularite: 64 },
+  { id: "slater", nom: "Freddie Slater", code: "SLA", numero: 92, pays: "🇬🇧", talent: 71, regularite: 69 },
+  { id: "nakamura", nom: "Kean Nakamura-Berta", code: "NAK", numero: 93, pays: "🇯🇵", talent: 66, regularite: 64 },
+];
+
 // Année de naissance, fin de contrat et traits marquants (attributs 1-20
 // qui s'écartent du profil de base calculé à partir du talent).
 export const FICHES: Record<string, { naissance: number; fin: number; potentiel?: number; traits?: Partial<Record<Attr, number>> }> = {
@@ -300,14 +338,48 @@ export const FICHES: Record<string, { naissance: number; fin: number; potentiel?
   beganovic: { naissance: 2004, fin: 2026, potentiel: 17 },
   mini: { naissance: 2005, fin: 2026, potentiel: 17 },
   tsolov: { naissance: 2006, fin: 2026, potentiel: 18 },
+  verschoor: { naissance: 2000, fin: 2026 },
+  crawford: { naissance: 2005, fin: 2026 },
+  montoya: { naissance: 2005, fin: 2026 },
+  stanek: { naissance: 2004, fin: 2026 },
+  maini: { naissance: 2000, fin: 2026 },
+  durksen: { naissance: 2003, fin: 2026 },
+  marti: { naissance: 2005, fin: 2026 },
+  goethe: { naissance: 2004, fin: 2026 },
+  miyata: { naissance: 1999, fin: 2026 },
+  cordeel: { naissance: 2002, fin: 2026 },
+  villagomez: { naissance: 2001, fin: 2026 },
+  bennett: { naissance: 2005, fin: 2026 },
+  shields: { naissance: 2005, fin: 2026 },
+  meguetounif: { naissance: 2004, fin: 2026 },
+  camara: { naissance: 2005, fin: 2026 },
+  ugochukwu: { naissance: 2007, fin: 2026 },
+  taponen: { naissance: 2006, fin: 2026 },
+  boya: { naissance: 2005, fin: 2026 },
+  leon: { naissance: 2004, fin: 2026 },
+  wurz: { naissance: 2005, fin: 2026 },
+  badoer: { naissance: 2007, fin: 2026 },
+  tramnitz: { naissance: 2004, fin: 2026 },
+  stenshorne: { naissance: 2005, fin: 2026 },
+  vanhoepen: { naissance: 2005, fin: 2026 },
+  bedrin: { naissance: 2006, fin: 2026 },
+  voisin: { naissance: 2006, fin: 2026 },
+  ramos: { naissance: 2005, fin: 2026 },
+  nael: { naissance: 2005, fin: 2026 },
+  giusti: { naissance: 2006, fin: 2026 },
+  wharton: { naissance: 2006, fin: 2026 },
+  ho: { naissance: 2006, fin: 2026 },
+  inthraphuvasak: { naissance: 2005, fin: 2026 },
+  slater: { naissance: 2008, fin: 2026 },
+  nakamura: { naissance: 2006, fin: 2026 },
 };
 
-PILOTES.push(...AGENTS_LIBRES, ...JEUNES);
-for (const p of [...AGENTS_LIBRES, ...JEUNES]) PILOTE_PAR_ID.set(p.id, p);
+PILOTES.push(...AGENTS_LIBRES, ...JEUNES, ...ESPOIRS);
+for (const p of [...AGENTS_LIBRES, ...JEUNES, ...ESPOIRS]) PILOTE_PAR_ID.set(p.id, p);
 
 // ——— Staff ———
 
-export type Role = "dt" | "aero" | "inge1" | "inge2" | "stratege" | "meca" | "sportif" | "commercial";
+export type Role = "dt" | "aero" | "inge1" | "inge2" | "stratege" | "meca" | "sportif" | "commercial" | "scout";
 export const ROLES: { id: Role; nom: string; effet: string; salaire: number }[] = [
   { id: "dt", nom: "Directeur technique", effet: "multiplie les gains de tous les projets de R&D", salaire: 6 },
   { id: "aero", nom: "Chef aérodynamicien", effet: "gains aéro plus gros, moins de corrélations ratées", salaire: 3 },
@@ -317,6 +389,7 @@ export const ROLES: { id: Role; nom: string; effet: string; salaire: number }[] 
   { id: "meca", nom: "Chef mécanicien", effet: "arrêts au stand plus rapides et moins ratés", salaire: 1 },
   { id: "sportif", nom: "Directeur sportif", effet: "négocie les contrats, gère l'académie et le règlement", salaire: 1.5 },
   { id: "commercial", nom: "Directeur commercial", effet: "contrats de sponsors plus gros, partenaires plus patients", salaire: 1.5 },
+  { id: "scout", nom: "Chef recruteur", effet: "évalue le vrai potentiel des jeunes, plus vite et plus juste", salaire: 0.8 },
 ];
 
 export const PRENOMS = ["Marc", "Julien", "Sophie", "Andrea", "James", "Laura", "Pierre", "Hannah", "Luca", "Tom", "Elena", "Simon", "Clara", "Rob", "Giulia", "Ben", "Nadia", "Paolo", "Kate", "Hugo", "Ines", "Matteo", "Oliver", "Sven"];

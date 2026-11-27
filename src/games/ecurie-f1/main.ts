@@ -72,6 +72,7 @@ import { etatObjectif, profil, texteConfiance, texteReputation } from "./directi
 import { BASE, NATIONALITES, PREAVIS, type ProfilEcurie } from "./monde.ts";
 import { chanceDebauche, debaucher, salaireDebauche } from "./staff.ts";
 import { TACHES, delegue, programmeAuto, responsable, type Tache } from "./delegation.ts";
+import { EL1_REQUIS, SERIES, aLaLicence, candidatsEL1, classementSerie, lancerMission, pointsSL, potentielEstime, rouleEL1, serieDe, type Serie } from "./jeunes.ts";
 import { appliquerReponse, questionsApresGP, questionsAvantGP, revueDePresse, type Question } from "./presse.ts";
 import {
   COUT_ACADEMIE,
@@ -89,6 +90,7 @@ import {
   noteGlobale,
   recruterJeune,
   salairesStaff,
+  type EtatPilote,
   type Statut,
 } from "./equipe.ts";
 
@@ -106,6 +108,7 @@ interface WeekEnd {
   presse?: boolean;
   essais?: Record<string, "reglages" | "qualif" | "relais">;
   essaisFaits?: boolean;
+  rookies?: Record<string, string>; // voiture → débutant qui roule en EL1
   seance: number; // séances de qualif déjà courues (0 à 3)
   sessions: Chrono[][];
   enLice: string[];
@@ -226,7 +229,7 @@ function ecranChoixEcurie(): void {
 
 type Section = "accueil" | "messages" | "ecurie" | "usine" | "finances" | "classements";
 let section: Section = "accueil";
-let onglet: "pilotes" | "ecuries" | "calendrier" | "historique" | "paddock" = "pilotes";
+let onglet: "pilotes" | "ecuries" | "calendrier" | "historique" | "paddock" | "jeunes" = "pilotes";
 let messageOuvert: number | null = null;
 let pieceOuverte: Piece | null = null;
 let toast = "";
@@ -598,7 +601,9 @@ function vueClassements(c: Carriere): string {
           ? `<table><thead><tr><th>#</th><th>Grand Prix</th><th>Vainqueur</th></tr></thead><tbody>${lignesCal}</tbody></table>`
           : onglet === "historique"
             ? historique(c)
-            : paddock(c);
+            : onglet === "paddock"
+              ? paddock(c)
+              : seriesJeunes(c);
   return `
     <nav class="onglets">
       <button data-o="pilotes" class="${onglet === "pilotes" ? "actif" : ""}">Pilotes</button>
@@ -606,6 +611,7 @@ function vueClassements(c: Carriere): string {
       <button data-o="calendrier" class="${onglet === "calendrier" ? "actif" : ""}">Calendrier</button>
       <button data-o="historique" class="${onglet === "historique" ? "actif" : ""}">Historique</button>
       <button data-o="paddock" class="${onglet === "paddock" ? "actif" : ""}">Paddock</button>
+      <button data-o="jeunes" class="${onglet === "jeunes" ? "actif" : ""}">F2 / F3</button>
     </nav>
     <div class="tableau">${tableau}</div>`;
 }
@@ -663,6 +669,14 @@ function vuePilotes(c: Carriere): string {
       </section>`;
     })
     .join("")}</div>
+    ${c.absence ? `<div class="toast">🏥 ${pil(c.absence.titulaire).nom} est absent : ${pil(c.absence.remplacant).nom} le remplace${c.absence.jusqua > c.gpIndex ? ` jusqu'au GP n°${c.absence.jusqua + 1}` : " ce week-end"}.</div>` : ""}
+    <section class="panneau"><h3>Pilote de réserve <small>il remplace un titulaire malade ou blessé</small></h3>
+      <p class="sous">Il doit avoir sa super licence pour courir. Sans réserviste, on appelle en urgence le meilleur pilote libre.</p>
+      <div class="efforts">${[null, ...c.academie, ...Object.values(c.pilotes).filter((p) => !p.retraite && !p.contrat.ecurie && !p.academie && aLaLicence(p)).sort((a, b) => noteGlobale(b) - noteGlobale(a)).slice(0, 4).map((p) => p.id)]
+        .map((id) => `<button data-reserviste="${id ?? ""}" class="${(c.reserviste ?? null) === id ? "actif" : ""}">${id ? `${pil(id).nom}${aLaLicence(c.pilotes[id]) ? "" : " ⚠️"}` : "Aucun"}</button>`)
+        .join("")}</div>
+      ${c.reserviste && !aLaLicence(c.pilotes[c.reserviste]) ? `<p class="sous">⚠️ ${pil(c.reserviste).nom} n'a que ${pointsSL(c.pilotes[c.reserviste])}/40 points de super licence : il ne pourra pas courir.</p>` : ""}
+    </section>
     <p class="sous">Le statut décide qui est prioritaire. Un bon pilote classé n°2 perd le moral au fil des courses. Le moral joue sur le rythme : jusqu'à 0,15 s au tour.</p>`;
 }
 
@@ -740,9 +754,9 @@ function vueMercato(c: Carriere): string {
       const enAttente = c.offresPilotes.some((o) => o.pilote === p.id);
       return `<tr>
         <td><i class="trait" style="--eq:${e ? eq(e).couleur : "#555"}"></i>${ident.pays} ${ident.nom}</td>
-        <td class="disc">${e ? eq(e).nom : agePilote(c, p) <= 21 ? "F2" : "Libre"}</td>
+        <td class="disc">${e ? eq(e).nom : (serieDe(c, p.id) ?? "Libre")}${aLaLicence(p) ? "" : ` <small class="neg">SL ${pointsSL(p)}/40</small>`}</td>
         <td>${agePilote(c, p)}</td>
-        <td>${pastilleNote(noteGlobale(p))}</td>
+        <td>${pastilleNote(noteGlobale(p))}${agePilote(c, p) <= 24 ? `<small class="pot">pot. ${potentielEstime(c, p).texte}</small>` : ""}</td>
         <td class="disc">${e ? `fin ${p.contrat.fin}` : "—"}</td>
         <td>${m$(demandeSalaire(c, p))}</td>
         <td>${enAttente ? "<small>en attente</small>" : `<button class="btn-dev" data-offre="${p.id}">Offre</button>`}</td>
@@ -756,33 +770,39 @@ function vueMercato(c: Carriere): string {
   return `
     ${attente || signes ? `<section class="panneau"><h3>Négociations</h3><ul class="simple">${attente}${signes}</ul></section>` : ""}
     <section class="panneau">
-      <h3>Pilotes <small>un pilote sous contrat ailleurs ne viendra que la saison prochaine</small></h3>
+      <h3>Pilotes <small>un pilote sous contrat ailleurs ne viendra que la saison prochaine ; il faut 40 points de super licence (SL) pour courir en F1</small></h3>
       <div class="efforts">${(["tous", "libres", "jeunes"] as const).map((f) => `<button data-filtre="${f}" class="${filtreMercato === f ? "actif" : ""}">${f === "tous" ? "Tous" : f === "libres" ? "Sans volant" : "Jeunes"}</button>`).join("")}</div>
       <div class="tableau"><table><thead><tr><th>Pilote</th><th class="disc">Écurie</th><th>Âge</th><th>Note</th><th class="disc">Contrat</th><th>Demande</th><th></th></tr></thead><tbody>${lignes}</tbody></table></div>
     </section>`;
 }
 
 function vueAcademie(c: Carriere): string {
-  const miens = c.academie
-    .map((id) => {
-      const p = c.pilotes[id];
-      return `<li><span>${pil(id).pays} <b>${pil(id).nom}</b> · ${agePilote(c, p)} ans</span>
-        <span>note ${pastilleNote(noteGlobale(p))} → potentiel ${pastilleNote(p.potentiel)}</span>
-        <span><button class="btn-dev" data-offre="${id}">Promouvoir en F1</button> <button class="btn-x" data-liberer="${id}" title="Libérer">✕</button></span></li>`;
-    })
-    .join("");
+  const ligneJeune = (p: EtatPilote, bouton: string): string => {
+    const serie = serieDe(c, p.id);
+    const pos = serie ? classementSerie(c, serie).findIndex((x) => x.id === p.id) + 1 : 0;
+    const est = potentielEstime(c, p);
+    return `<li><span>${pil(p.id).pays} <b>${pil(p.id).nom}</b> · ${agePilote(c, p)} ans<small>${serie ? `${serie}, P${pos} (${c.juniors.points[p.id] ?? 0} pts)` : "championnats régionaux"} · SL ${pointsSL(p)}/40${aLaLicence(p) ? " ✅" : ""}</small></span>
+        <span>note ${pastilleNote(noteGlobale(p))} → potentiel ${est.sur ? pastilleNote(p.potentiel) : `<b class="fourchette">${est.texte}</b>`}</span>
+        ${bouton}</li>`;
+  };
+  const miens = c.academie.map((id) => ligneJeune(c.pilotes[id], `<span><button class="btn-dev" data-offre="${id}">Promouvoir en F1</button> <button class="btn-x" data-liberer="${id}" title="Libérer">✕</button></span>`)).join("");
   const dispo = Object.values(c.pilotes)
-    .filter((p) => !p.retraite && !p.contrat.ecurie && !p.academie && agePilote(c, p) <= 22)
-    .sort((a, b) => b.potentiel - a.potentiel)
-    .map(
-      (p) => `<li><span>${pil(p.id).pays} <b>${pil(p.id).nom}</b> · ${agePilote(c, p)} ans</span>
-        <span>note ${pastilleNote(noteGlobale(p))} → potentiel ${pastilleNote(p.potentiel)}</span>
-        <button class="btn-dev" data-recruter="${p.id}" ${c.academie.length >= PLACES_ACADEMIE ? "disabled" : ""}>Recruter</button></li>`,
-    )
+    .filter((p) => !p.retraite && !p.contrat.ecurie && !p.academie && !p.exF1 && agePilote(c, p) <= 22)
+    .sort((a, b) => potentielEstime(c, b).max + potentielEstime(c, b).min - potentielEstime(c, a).max - potentielEstime(c, a).min)
+    .slice(0, 25)
+    .map((p) => ligneJeune(p, `<button class="btn-dev" data-recruter="${p.id}" ${c.academie.length >= PLACES_ACADEMIE ? "disabled" : ""}>Recruter</button>`))
     .join("");
+  const scout = c.staff.scout;
+  const mission = c.mission
+    ? `<p>🔭 ${scout?.nom ?? "Le recruteur"} observe ${c.mission.serie === "regional" ? "les championnats régionaux" : `la ${c.mission.serie}`} jusqu'au ${dateCourte(c.mission.fin)}.</p>`
+    : `<div class="efforts">${(["F2", "F3", "regional"] as const).map((x) => `<button data-mission="${x}">${x === "regional" ? "Régionaux (4 sem.)" : `${x} (3 sem.)`}</button>`).join("")}</div>`;
   return `
+    <section class="panneau"><h3>Recrutement <small>${scout ? `${scout.nom}, chef recruteur ${scout.note}/20` : "pas de chef recruteur"}</small></h3>
+      <p class="sous">Le vrai potentiel d'un jeune est caché : on n'en voit qu'une fourchette, qui se resserre quand on l'observe. Envoie ton recruteur en mission pour mieux connaître une série, ou en championnats régionaux pour dénicher des inconnus.</p>
+      ${mission}
+    </section>
     <section class="panneau"><h3>Notre académie <small>${c.academie.length}/${PLACES_ACADEMIE} places · ${m$(COUT_ACADEMIE)}/an par jeune</small></h3>
-      <p class="sous">Les jeunes progressent chaque semaine vers leur potentiel. Quand l'un d'eux est prêt, promeus-le à la place d'un titulaire.</p>
+      <p class="sous">Les jeunes progressent chaque semaine et courent en F2 ou F3. Pour monter en F1, il leur faut 40 points de super licence sur 3 ans (champion de F2 : 40, champion de F3 : 30, EL1 : 1 par séance). EL1 cette saison : ${c.fp1 ?? 0}/${EL1_REQUIS} séances obligatoires.</p>
       <ul class="liste-jeunes">${miens || "<li class='vide'>Aucun jeune pour l'instant.</li>"}</ul></section>
     <section class="panneau"><h3>Jeunes disponibles</h3><ul class="liste-jeunes">${dispo || "<li class='vide'>Personne pour l'instant.</li>"}</ul></section>`;
 }
@@ -848,6 +868,15 @@ function brancherEcurie(c: Carriere): void {
     roleOuvert = null;
     re();
   });
+  clic("[data-reserviste]", (b) => {
+    c.reserviste = b.dataset.reserviste || null;
+    re();
+  });
+  clic("[data-mission]", (b) => {
+    const x = b.dataset.mission as Serie | "regional";
+    toast = lancerMission(c, x, x === "regional" ? 4 : 3) ?? "🔭 Mission lancée, rapport à la fin";
+    re();
+  });
   clic("[data-debaucher]", (b) => {
     const [e, r] = b.dataset.debaucher!.split(":");
     toast = debaucher(c, e, r as Role);
@@ -871,6 +900,16 @@ function brancherEcurie(c: Carriere): void {
     libererJeune(c, b.dataset.liberer!);
     re();
   });
+}
+
+function seriesJeunes(c: Carriere): string {
+  return SERIES.map((x: Serie) => {
+    const lignes = classementSerie(c, x)
+      .slice(0, 12)
+      .map((r, i) => `<tr class="${c.academie.includes(r.id) ? "moi" : ""}"><td>${i + 1}</td><td>${pil(r.id).pays} ${pil(r.id).nom}${c.academie.includes(r.id) ? " 🎓" : ""}</td><td class="disc">${agePilote(c, c.pilotes[r.id])} ans</td><td>${r.victoires}</td><td>${r.points}</td></tr>`)
+      .join("");
+    return `<h3 class="titre-serie">${x}</h3><table><thead><tr><th>#</th><th>Pilote</th><th class="disc">Âge</th><th>Vict.</th><th>Pts</th></tr></thead><tbody>${lignes}</tbody></table>`;
+  }).join("") + `<p class="sous">🎓 : pilote de notre académie.</p>`;
 }
 
 function paddock(c: Carriere): string {
@@ -1018,6 +1057,12 @@ function weekEndDelegue(): void {
   const w = preparerWeekEnd(c);
   const sprint = SPRINTS.has(w.gp.id);
   w.essais = Object.fromEntries(mesPilotes(c).map((id, i) => [id, programmeAuto(w.gp.usure, sprint, i)]));
+  const debutants = candidatsEL1(c);
+  if (!sprint && debutants.length && [2, 6, 11, 15].includes(c.gpIndex)) {
+    const id = mesPilotes(c)[c.gpIndex % 2];
+    w.rookies = { [id]: debutants[0] };
+    rouleEL1(c, debutants[0]);
+  }
   w.essaisFaits = true;
   w.opts = optionsWeekEnd(c, w);
   const prudent = (c.staff.stratege?.note ?? 10) < 13;
@@ -1046,7 +1091,7 @@ function optionsWeekEnd(c: Carriere, w: WeekEnd): OptionsCourse {
   for (const [id, prog] of Object.entries(w.essais)) {
     const p = o.pilotes?.[id];
     if (!p) continue;
-    const k = 0.6 + noteInge(c, id) / 25;
+    const k = (0.6 + noteInge(c, id) / 25) * (w.rookies?.[id] ? 0.6 : 1);
     if (prog === "reglages") p.bonus -= 0.12 * k;
     if (prog === "qualif") p.bonusQualif = -0.15 * k;
     if (prog === "relais") p.usure = 0.92;
@@ -1065,10 +1110,13 @@ function ecranEssais(): void {
   const w = preparerWeekEnd(c);
   const essais: Record<string, Programme> = (w.essais ??= Object.fromEntries(mesPilotes(c).map((id) => [id, "reglages" as Programme])));
   const sprint = SPRINTS.has(w.gp.id);
+  const debutants = candidatsEL1(c);
+  w.rookies ??= {};
   const choix = mesPilotes(c)
     .map(
       (id) => `<div class="choix-pneu" data-p="${id}"><span><b>${pil(id).code}</b></span>
-        ${(Object.keys(PROGRAMMES) as Programme[]).map((p) => `<button data-prog="${p}" class="${essais[id] === p ? "actif" : ""}" title="${PROGRAMMES[p].aide}">${PROGRAMMES[p].nom}</button>`).join("")}</div>`,
+        ${(Object.keys(PROGRAMMES) as Programme[]).map((p) => `<button data-prog="${p}" class="${essais[id] === p ? "actif" : ""}" title="${PROGRAMMES[p].aide}">${PROGRAMMES[p].nom}</button>`).join("")}
+        ${mesPilotes(c).indexOf(id) < debutants.length && !w.essaisFaits && !sprint ? `<label class="el1"><input type="checkbox" data-el1="${id}" ${w.rookies![id] ? "checked" : ""} /> EL1 : confier la voiture à ${pil(debutants[mesPilotes(c).indexOf(id) % debutants.length]).nom}</label>` : w.rookies![id] ? `<small>EL1 : ${pil(w.rookies![id]).nom}</small>` : ""}</div>`,
     )
     .join("");
   const bilan = w.essaisFaits
@@ -1084,7 +1132,7 @@ function ecranEssais(): void {
     : `<button class="btn-go" data-act="lancer">Lancer les essais ▶</button>`;
   app.innerHTML = `
     <section class="qualifs" style="--eq:${eq(c.ecurie).couleur}">
-      <header class="bandeau"><div><h1>${w.gp.pays} Essais libres</h1><p>${w.gp.nom}${sprint ? " · week-end SPRINT" : ""} · ${w.prevision}</p></div></header>
+      <header class="bandeau"><div><h1>${w.gp.pays} Essais libres</h1><p class="sous">Débutants en EL1 cette saison : ${c.fp1 ?? 0}/${EL1_REQUIS} (obligatoire, 2 par voiture)</p><p>${w.gp.nom}${sprint ? " · week-end SPRINT" : ""} · ${w.prevision}</p></div></header>
       <section class="depart">
         <h3>Programme de chaque pilote</h3>
         <p class="sous">Réglages course : plus rapide le dimanche. Simulation de qualif : plus rapide sur un tour. Longs relais : moins d'usure, et on connaît la durée de vie des pneus. Un bon ingénieur de course rend chaque programme plus efficace.</p>
@@ -1101,7 +1149,15 @@ function ecranEssais(): void {
       }),
     ),
   );
+  app.querySelectorAll<HTMLInputElement>("[data-el1]").forEach((cb) =>
+    cb.addEventListener("change", () => {
+      const id = cb.dataset.el1!;
+      if (cb.checked) w.rookies![id] = debutants[mesPilotes(c).indexOf(id) % debutants.length];
+      else delete w.rookies![id];
+    }),
+  );
   app.querySelector('[data-act="lancer"]')?.addEventListener("click", () => {
+    for (const j of Object.values(w.rookies ?? {})) rouleEL1(c, j);
     w.essaisFaits = true;
     w.opts = optionsWeekEnd(c, w);
     ecranEssais();

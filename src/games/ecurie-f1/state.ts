@@ -7,6 +7,7 @@ import type { Ligne, OptionsCourse } from "./sim.ts";
 import { MOIS, ajouterJours, hasard, joursEntre, minuscule, poster } from "./outils.ts";
 import { completerStaff, repondreRetenir, semaineStaff, staffRivauxInitial, type Arrivee } from "./staff.ts";
 import { repondreDemande, semaineDelegation, type Demande, type Tache } from "./delegation.ts";
+import { blessureApresAccident, composerSeries, finAbsence, finSaisonJeunes, initJeunes, mancheJeunes, rappelEL1, semaineJeunes, verifierAbsences, type Juniors, type Mission } from "./jeunes.ts";
 import { proposerGuide, repondreGuide, semaineGuide } from "./guide.ts";
 import { heuresParSemaine, nouvellesVoitures, perfEquipe, perfPour, piecesInitiales, semaineUsine, type Ambition, type Installation } from "./usine.ts";
 import {
@@ -166,6 +167,15 @@ export interface Carriere {
   journalDeleg?: string[];
   moisRapport?: string;
   contratsVus?: string[];
+  // la filière des jeunes
+  juniors: Juniors;
+  connaissance: Record<string, number>; // ce qu'on sait du vrai potentiel (0-100)
+  mission?: Mission;
+  reserviste: string | null;
+  absence: { titulaire: string; remplacant: string; jusqua: number; academie: boolean } | null;
+  blessure?: { pilote: string; duree: number } | null;
+  absenceVue?: string;
+  fp1: number; // séances d'EL1 confiées à des débutants cette saison
 }
 
 export interface Joueur {
@@ -235,11 +245,17 @@ export function nouvelleCarriere(ecurie: string, joueur: Joueur = JOUEUR_DEFAUT)
     staffRivaux: {},
     staffArrivees: [],
     tentatives: [],
+    juniors: { F2: [], F3: [], points: {}, victoires: {} },
+    connaissance: {},
+    reserviste: null,
+    absence: null,
+    fp1: 0,
   };
   fixerObjectif(c);
   directeursInitiaux(c);
   initialiserPersonnel(c);
   staffRivauxInitial(c);
+  initJeunes(c);
   c.heures = heuresParSemaine(rangs[ecurie]) * 3;
   sponsorsInitiaux(c, rangs[ecurie]);
   messagesDeBienvenue(c);
@@ -307,6 +323,7 @@ export function charger(): Carriere | null {
       }
       if (!c.objectifs) fixerObjectif(c);
       completerStaff(c);
+      if (!c.juniors) initJeunes(c);
       enregistrerIdentites(c);
       return c;
     }
@@ -381,6 +398,7 @@ function avancerJours(c: Carriere, n: number): void {
   semainePersonnel(c, f, rangs);
   semaineStaff(c, f, rangs);
   semaineDelegation(c);
+  semaineJeunes(c, f);
   directionSemaine(c, f);
   semaineGuide(c);
   if (c.date.slice(0, 7) !== moisAvant) finDeMois(c, MOIS[Number(moisAvant.slice(5, 7)) - 1]);
@@ -402,6 +420,8 @@ export function continuer(c: Carriere): Arret {
       return "message";
     }
   }
+  verifierAbsences(c);
+  rappelEL1(c);
   sauver(c);
   return "gp";
 }
@@ -439,6 +459,8 @@ export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, re
   const miens = lignes.filter((l) => equipeDe(c)[l.pilote] === c.ecurie);
   const podiums = miens.filter((l) => l.position !== null && l.position <= 3).length;
   const accidents = miens.filter((l) => l.abandon === "accident").length;
+  for (const l of miens) if (l.abandon === "accident") blessureApresAccident(c, l.pilote);
+  mancheJeunes(c, c.gpIndex);
   c.podiumsSaison += podiums;
   c.stats.courses++;
   c.stats.podiums += podiums;
@@ -540,9 +562,13 @@ export function saisonSuivante(c: Carriere): void {
     rangEcurie: rang + 1,
     pointsEcurie: ecuries[rang].points,
   });
+  finAbsence(c);
+  const jeunes = finSaisonJeunes(c);
   argentFinDeSaison(c, rang + 1, ecuries[rang].points);
   c.rangsPrecedents = Object.fromEntries(ecuries.map((r, i) => [r.ecurie, i + 1]));
-  const mercato = personnelFinDeSaison(c, c.rangsPrecedents);
+  const mercato = [...personnelFinDeSaison(c, c.rangsPrecedents), ...jeunes];
+  for (const ids of Object.values(c.alignement)) for (const id of ids) if (c.pilotes[id]) (c.pilotes[id].exF1 = true), (c.pilotes[id].licence = true);
+  composerSeries(c);
   directionFinDeSaison(c, rang + 1, pilotes[0].ecurie === c.ecurie);
   c.stats.saisons++;
   if (pilotes[0].ecurie === c.ecurie) c.stats.titresPilotes++;
