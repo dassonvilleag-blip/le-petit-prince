@@ -4,7 +4,7 @@
 
 import { CALENDRIER, ECONOMIE, ECURIES, MOTORISTES, PILOTE_PAR_ID, SAISON, type GrandPrix, type Piece, type Role } from "./data.ts";
 import type { Ligne, OptionsCourse } from "./sim.ts";
-import { ajouterJours, joursEntre, poster } from "./outils.ts";
+import { ajouterJours, hasard, joursEntre, poster } from "./outils.ts";
 import { heuresParSemaine, nouvellesVoitures, perfEquipe, perfPour, piecesInitiales, semaineUsine, type Ambition, type Installation } from "./usine.ts";
 import {
   attrsCourse,
@@ -31,7 +31,20 @@ export interface ResultatGP {
   pole: string;
   record: string | null;
   lignes: { pilote: string; ecurie: string; position: number | null; points: number }[];
+  sprint?: { pilote: string; ecurie: string; position: number | null; points: number }[];
 }
+
+export interface Stats {
+  courses: number;
+  victoires: number;
+  podiums: number;
+  poles: number;
+  points: number;
+  titresPilotes: number;
+  titresConstructeurs: number;
+  saisons: number;
+}
+const STATS_VIDES: Stats = { courses: 0, victoires: 0, podiums: 0, poles: 0, points: 0, titresPilotes: 0, titresConstructeurs: 0, saisons: 0 };
 
 export interface Saison {
   annee: number;
@@ -129,6 +142,7 @@ export interface Carriere {
   objectifRang: number;
   annonce: "victoire" | "podium" | "points" | null; // promesse faite à la presse
   licencie: boolean;
+  stats: Stats;
 }
 
 // ——— Création, sauvegarde ———
@@ -146,7 +160,7 @@ export function nouvelleCarriere(ecurie: string): Carriere {
     ecurie,
     annee: SAISON,
     gpIndex: 0,
-    graine: Math.floor(Math.random() * 1e9),
+    graine: Math.floor(hasard() * 1e9),
     resultats: [],
     palmares: [],
     date: `${SAISON}-01-12`,
@@ -183,6 +197,7 @@ export function nouvelleCarriere(ecurie: string): Carriere {
     objectifRang: rangs[ecurie],
     annonce: null,
     licencie: false,
+    stats: { ...STATS_VIDES },
   };
   fixerObjectif(c);
   initialiserPersonnel(c);
@@ -239,6 +254,7 @@ export function charger(): Carriere | null {
         Object.assign(c, { confiance: 60, reputation: 50, annonce: null, licencie: false });
         fixerObjectif(c);
       }
+      if (!c.stats) c.stats = { ...STATS_VIDES };
       enregistrerIdentites(c);
       return c;
     }
@@ -349,18 +365,24 @@ export function agir(c: Carriere, idMessage: number, code: string): void {
 
 // ——— Courses ———
 
-export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, record: string | null): void {
+export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, record: string | null, sprint?: Ligne[]): void {
   const i = c.gpIndex;
   c.resultats.push({
     gp: CALENDRIER[i].id,
     pole,
     record,
     lignes: lignes.map((l) => ({ pilote: l.pilote, ecurie: equipeDe(c)[l.pilote], position: l.position, points: l.points })),
+    sprint: sprint?.map((l) => ({ pilote: l.pilote, ecurie: equipeDe(c)[l.pilote], position: l.position, points: l.points })),
   });
   const miens = lignes.filter((l) => equipeDe(c)[l.pilote] === c.ecurie);
   const podiums = miens.filter((l) => l.position !== null && l.position <= 3).length;
   const accidents = miens.filter((l) => l.abandon === "accident").length;
   c.podiumsSaison += podiums;
+  c.stats.courses++;
+  c.stats.podiums += podiums;
+  c.stats.victoires += miens.filter((l) => l.position === 1).length;
+  c.stats.points += miens.reduce((s, l) => s + l.points, 0) + (sprint ?? []).filter((l) => equipeDe(c)[l.pilote] === c.ecurie).reduce((s, l) => s + l.points, 0);
+  if (equipeDe(c)[pole] === c.ecurie) c.stats.poles++;
   c.gpIndex++;
   c.date = ajouterJours(dateGP(c, i), 1);
   const ecuries = classementEcuries(c);
@@ -400,6 +422,11 @@ export function classementPilotes(c: Carriere): RangPilote[] {
   };
   for (const [e, ids] of Object.entries(c.alignement)) for (const id of ids) if (id) ajouter(id, e);
   for (const r of c.resultats)
+    for (const l of r.sprint ?? []) {
+      ajouter(l.pilote, l.ecurie);
+      m.get(l.pilote)!.points += l.points;
+    }
+  for (const r of c.resultats)
     for (const l of r.lignes) {
       ajouter(l.pilote, l.ecurie);
       const x = m.get(l.pilote)!;
@@ -425,6 +452,7 @@ export function classementPilotes(c: Carriere): RangPilote[] {
 
 export function classementEcuries(c: Carriere): RangEcurie[] {
   const m = new Map<string, RangEcurie>(ECURIES.map((e) => [e.id, { ecurie: e.id, points: 0, victoires: 0 }]));
+  for (const r of c.resultats) for (const l of r.sprint ?? []) if (m.get(l.ecurie)) m.get(l.ecurie)!.points += l.points;
   for (const r of c.resultats)
     for (const l of r.lignes) {
       const x = m.get(l.ecurie);
@@ -454,15 +482,19 @@ export function saisonSuivante(c: Carriere): void {
   c.rangsPrecedents = Object.fromEntries(ecuries.map((r, i) => [r.ecurie, i + 1]));
   const mercato = personnelFinDeSaison(c, c.rangsPrecedents);
   directionFinDeSaison(c, rang + 1, pilotes[0].ecurie === c.ecurie);
+  c.stats.saisons++;
+  if (pilotes[0].ecurie === c.ecurie) c.stats.titresPilotes++;
+  if (rang === 0) c.stats.titresConstructeurs++;
   c.rangPrecedent = rang + 1;
-  const texteVoiture = nouvellesVoitures(c);
+  const grandReglement = (c.annee + 1) % 4 === 2;
+  const texteVoiture = nouvellesVoitures(c, grandReglement);
   c.annee++;
   c.gpIndex = 0;
   c.resultats = [];
   c.podiumsSaison = 0;
   c.journal = [];
   c.date = `${c.annee}-01-12`;
-  poster(c, "Direction technique", `La voiture ${c.annee} est prête`, `Les écarts se resserrent avec la nouvelle voiture, comme chaque hiver. ${texteVoiture}`, { important: true });
+  poster(c, "Direction technique", grandReglement ? `Nouveau règlement technique ${c.annee}` : `La voiture ${c.annee} est prête`, grandReglement ? `La FIA a changé le règlement : toutes les voitures repartent presque de zéro, la hiérarchie peut être bouleversée. Le travail fait en avance compte double. ${texteVoiture}` : `Les écarts se resserrent avec la nouvelle voiture, comme chaque hiver. ${texteVoiture}`, { important: true });
   if (mercato.length) poster(c, "Ressources humaines", `L'équipe ${c.annee}`, mercato.join("\n"), { important: true });
   fixerObjectif(c);
   if (!c.licencie) poster(c, "Le propriétaire", `Saison ${c.annee}`, `On a fini P${rang + 1} l'an dernier. Objectif de cette saison : P${c.objectifRang} ou mieux.`, { important: true });

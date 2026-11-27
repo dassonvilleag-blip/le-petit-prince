@@ -2,7 +2,7 @@
 // la course, la piste est redessinée à chaque image et le reste (classement,
 // panneaux des pilotes, fil des événements) cinq fois par seconde.
 
-import { ATTRS, CALENDRIER, ECURIES, ECURIE_PAR_ID, PIECES, PILOTE_PAR_ID, PLAFOND, PRIMES, PROFILS, ROLES, type GrandPrix, type Piece, type Role } from "./data.ts";
+import { ATTRS, SPRINTS, CALENDRIER, ECURIES, ECURIE_PAR_ID, PIECES, PILOTE_PAR_ID, PLAFOND, PRIMES, PROFILS, ROLES, type GrandPrix, type Piece, type Role } from "./data.ts";
 import {
   GOMMES,
   SECS,
@@ -101,6 +101,13 @@ interface WeekEnd {
   gommes: Record<string, Gomme>;
   opts: OptionsCourse;
   presse?: boolean;
+  essais?: Record<string, "reglages" | "qualif" | "relais">;
+  essaisFaits?: boolean;
+  seance: number; // séances de qualif déjà courues (0 à 3)
+  sessions: Chrono[][];
+  enLice: string[];
+  risques: Record<string, number>;
+  sprintLignes?: Ligne[];
 }
 let we: WeekEnd | null = null;
 
@@ -190,7 +197,7 @@ function ecranChoixEcurie(): void {
 
 type Section = "accueil" | "messages" | "ecurie" | "usine" | "finances" | "classements";
 let section: Section = "accueil";
-let onglet: "pilotes" | "ecuries" | "calendrier" = "pilotes";
+let onglet: "pilotes" | "ecuries" | "calendrier" | "historique" = "pilotes";
 let messageOuvert: number | null = null;
 let pieceOuverte: Piece | null = null;
 let toast = "";
@@ -198,11 +205,11 @@ let toast = "";
 function preparerWeekEnd(c: Carriere): WeekEnd {
   const gp = CALENDRIER[c.gpIndex];
   if (we && we.gp === gp) {
-    if (!we.qualif.length) we.opts = optionsCourse(c, gp); // évolutions, moral, transferts arrivés depuis
+    if (!we.qualif.length && !we.seance) we.opts = optionsWeekEnd(c, we); // évolutions, moral, transferts arrivés depuis
     return we;
   }
   const meteo = tirerMeteo(gp, creerRng(graineGP(c, 1)));
-  we = { gp, meteo, prevision: prevision(meteo, gp.tours, bruitMeteo(c)), qualif: [], gommes: {}, opts: optionsCourse(c, gp) };
+  we = { gp, meteo, prevision: prevision(meteo, gp.tours, bruitMeteo(c)), qualif: [], gommes: {}, opts: optionsCourse(c, gp), seance: 0, sessions: [], enLice: [], risques: {} };
   return we;
 }
 
@@ -552,12 +559,15 @@ function vueClassements(c: Carriere): string {
       ? `<table><thead><tr><th>#</th><th>Pilote</th><th class="disc">Écurie</th><th>V</th><th>Pts</th></tr></thead><tbody>${lignesPilotes}</tbody></table>`
       : onglet === "ecuries"
         ? `<table><thead><tr><th>#</th><th>Écurie</th><th>V</th><th>Pts</th></tr></thead><tbody>${lignesEcuries}</tbody></table>`
-        : `<table><thead><tr><th>#</th><th>Grand Prix</th><th>Vainqueur</th></tr></thead><tbody>${lignesCal}</tbody></table>`;
+        : onglet === "calendrier"
+          ? `<table><thead><tr><th>#</th><th>Grand Prix</th><th>Vainqueur</th></tr></thead><tbody>${lignesCal}</tbody></table>`
+          : historique(c);
   return `
     <nav class="onglets">
       <button data-o="pilotes" class="${onglet === "pilotes" ? "actif" : ""}">Pilotes</button>
       <button data-o="ecuries" class="${onglet === "ecuries" ? "actif" : ""}">Constructeurs</button>
       <button data-o="calendrier" class="${onglet === "calendrier" ? "actif" : ""}">Calendrier</button>
+      <button data-o="historique" class="${onglet === "historique" ? "actif" : ""}">Historique</button>
     </nav>
     <div class="tableau">${tableau}</div>`;
 }
@@ -782,6 +792,19 @@ function brancherEcurie(c: Carriere): void {
   });
 }
 
+function historique(c: Carriere): string {
+  const st = c.stats;
+  const saisons = c.palmares
+    .map((s) => `<tr><td>${s.annee}</td><td>${pil(s.champion).pays} ${pil(s.champion).nom}</td><td class="disc">${eq(s.championEcurie).nom}</td><td>P${s.rangEcurie} · ${s.pointsEcurie} pts</td></tr>`)
+    .join("");
+  return `<div class="stats-carriere">
+      ${[["Saisons", st.saisons], ["Courses", st.courses], ["Victoires", st.victoires], ["Podiums", st.podiums], ["Poles", st.poles], ["Points", st.points], ["Titres pilotes", st.titresPilotes], ["Titres constructeurs", st.titresConstructeurs]]
+        .map(([n, v]) => `<div><b>${v}</b><small>${n}</small></div>`)
+        .join("")}
+    </div>
+    <table><thead><tr><th>Année</th><th>Champion du monde</th><th class="disc">Constructeurs</th><th>Nous</th></tr></thead><tbody>${saisons || `<tr><td colspan="4" class="vide">Aucune saison terminée pour l'instant.</td></tr>`}</tbody></table>`;
+}
+
 // ——— Interactions des vues ———
 
 function brancherVue(c: Carriere): void {
@@ -886,28 +909,191 @@ function ecranPresse(titre: string, questions: Question[], suite: () => void): v
 function lancerWeekEnd(): void {
   const c = carriere!;
   const w = preparerWeekEnd(c);
-  if (w.presse) return ecranQualifs();
+  if (w.presse) return w.essaisFaits ? ecranQualifs() : ecranEssais();
   w.presse = true;
-  ecranPresse("Conférence d'avant-course", questionsAvantGP(c), ecranQualifs);
+  ecranPresse("Conférence d'avant-course", questionsAvantGP(c), ecranEssais);
 }
 
-// ——— Qualifications ———
+// ——— Essais libres ———
+
+type Programme = "reglages" | "qualif" | "relais";
+const PROGRAMMES: Record<Programme, { nom: string; aide: string }> = {
+  reglages: { nom: "Réglages course", aide: "la voiture va plus vite le dimanche" },
+  qualif: { nom: "Simulation de qualif", aide: "on gagne du temps sur un tour en qualif" },
+  relais: { nom: "Longs relais", aide: "on use moins les pneus, et on sait combien de tours ils tiennent" },
+};
+
+function noteInge(c: Carriere, id: string): number {
+  return c.staff[mesPilotes(c).indexOf(id) === 0 ? "inge1" : "inge2"]?.note ?? 10;
+}
+
+function optionsWeekEnd(c: Carriere, w: WeekEnd): OptionsCourse {
+  const o = optionsCourse(c, w.gp);
+  if (!w.essaisFaits || !w.essais) return o;
+  for (const [id, prog] of Object.entries(w.essais)) {
+    const p = o.pilotes?.[id];
+    if (!p) continue;
+    const k = 0.6 + noteInge(c, id) / 25;
+    if (prog === "reglages") p.bonus -= 0.12 * k;
+    if (prog === "qualif") p.bonusQualif = -0.15 * k;
+    if (prog === "relais") p.usure = 0.92;
+  }
+  return o;
+}
+
+function toursAvantUsure(c: Carriere, w: WeekEnd, g: Gomme): number {
+  const pneus = mesPilotes(c).reduce((s, id) => s + c.pilotes[id].attrs.pneus * 5, 0) / 2;
+  return Math.round(0.75 / (GOMMES[g].usure * w.gp.usure * (1 + (75 - pneus) / 150) * 0.92));
+}
+
+function ecranEssais(): void {
+  stopAnimation();
+  const c = carriere!;
+  const w = preparerWeekEnd(c);
+  const essais: Record<string, Programme> = (w.essais ??= Object.fromEntries(mesPilotes(c).map((id) => [id, "reglages" as Programme])));
+  const sprint = SPRINTS.has(w.gp.id);
+  const choix = mesPilotes(c)
+    .map(
+      (id) => `<div class="choix-pneu" data-p="${id}"><span><b>${pil(id).code}</b></span>
+        ${(Object.keys(PROGRAMMES) as Programme[]).map((p) => `<button data-prog="${p}" class="${essais[id] === p ? "actif" : ""}" title="${PROGRAMMES[p].aide}">${PROGRAMMES[p].nom}</button>`).join("")}</div>`,
+    )
+    .join("");
+  const bilan = w.essaisFaits
+    ? `<section class="depart"><h3>Ce que disent les ingénieurs</h3><ul class="simple">${mesPilotes(c)
+        .map((id) => {
+          const k = 0.6 + noteInge(c, id) / 25;
+          const p = essais[id];
+          return `<li>${pil(id).nom} <b>${p === "reglages" ? `−${(0.12 * k).toFixed(2)} s/tour en course` : p === "qualif" ? `−${(0.15 * k).toFixed(2)} s en qualif` : "−8 % d'usure des pneus"}</b></li>`;
+        })
+        .join("")}</ul>
+        ${Object.values(essais).includes("relais") ? `<p class="sous">Durée de vie estimée des pneus ici : ${SECS.map((g) => `${pastille(g)} ~${toursAvantUsure(c, w, g)} tours`).join(" · ")} (sur ${w.gp.tours} tours).</p>` : ""}
+        <button class="btn-go" data-act="qualifs">Qualifications ▶</button></section>`
+    : `<button class="btn-go" data-act="lancer">Lancer les essais ▶</button>`;
+  app.innerHTML = `
+    <section class="qualifs" style="--eq:${eq(c.ecurie).couleur}">
+      <header class="bandeau"><div><h1>${w.gp.pays} Essais libres</h1><p>${w.gp.nom}${sprint ? " · week-end SPRINT" : ""} · ${w.prevision}</p></div></header>
+      <section class="depart">
+        <h3>Programme de chaque pilote</h3>
+        <p class="sous">Réglages course : plus rapide le dimanche. Simulation de qualif : plus rapide sur un tour. Longs relais : moins d'usure, et on connaît la durée de vie des pneus. Un bon ingénieur de course rend chaque programme plus efficace.</p>
+        ${choix}
+      </section>
+      ${bilan}
+    </section>`;
+  app.querySelectorAll<HTMLElement>(".choix-pneu").forEach((d) =>
+    d.querySelectorAll<HTMLButtonElement>("[data-prog]").forEach((b) =>
+      b.addEventListener("click", () => {
+        essais[d.dataset.p!] = b.dataset.prog as Programme;
+        if (w.essaisFaits) w.opts = optionsWeekEnd(c, w);
+        ecranEssais();
+      }),
+    ),
+  );
+  app.querySelector('[data-act="lancer"]')?.addEventListener("click", () => {
+    w.essaisFaits = true;
+    w.opts = optionsWeekEnd(c, w);
+    ecranEssais();
+  });
+  app.querySelector('[data-act="qualifs"]')?.addEventListener("click", ecranQualifs);
+  window.scrollTo(0, 0);
+}
+
+// ——— Qualifications : Q1, Q2, Q3 ———
+
+const SEANCES = [
+  { nom: "Q1", garde: 16 },
+  { nom: "Q2", garde: 10 },
+  { nom: "Q3", garde: 0 },
+];
+const RISQUES: [number, string, string][] = [
+  [-1, "Prudent", "peu de risque de faute"],
+  [0, "Normal", ""],
+  [1, "À la limite", "+0,12 s mais 3× plus de fautes"],
+];
+
+function lancerSeance(c: Carriere, w: WeekEnd): void {
+  const n = w.seance;
+  const mouille = (w.meteo[1] ?? 0) > 0;
+  const participants = n === 0 ? Object.keys(equipeDe(c)) : w.enLice;
+  const pilotes = { ...w.opts.pilotes };
+  for (const id of mesPilotes(c)) if (pilotes[id]) pilotes[id] = { ...pilotes[id], risque: w.risques[id] ?? 0 };
+  const res = qualifier(w.gp, creerRng(graineGP(c, 20 + n)), mouille, { ...w.opts, pilotes, participants });
+  w.sessions[n] = res;
+  w.enLice = SEANCES[n].garde ? res.slice(0, SEANCES[n].garde).map((r) => r.pilote) : [];
+  w.seance = n + 1;
+  if (w.seance === 3) w.qualif = [...w.sessions[2], ...w.sessions[1].slice(10), ...w.sessions[0].slice(16)];
+}
 
 function ecranQualifs(): void {
+  stopAnimation();
+  const c = carriere!;
+  const w = preparerWeekEnd(c);
+  if (w.seance >= 3) return ecranGrille();
+  const miens = mesPilotes(c);
+  const n = w.seance;
+  const derniere = n > 0 ? w.sessions[n - 1] : [];
+  const elimines = n >= 2 ? [...w.sessions[1].slice(10), ...w.sessions[0].slice(16)] : n === 1 ? w.sessions[0].slice(16) : [];
+  const ordre = n === 0 ? Object.keys(equipeDe(c)).map((pilote) => ({ pilote, temps: 0 })) : [...derniere.slice(0, SEANCES[n - 1].garde || 99), ...elimines];
+  const ref = ordre[0]?.temps ?? 0;
+  const lignes = ordre
+    .map((q, i) => {
+      const e = eq(equipeDe(c)[q.pilote]);
+      const out = n > 0 && i >= SEANCES[n - 1].garde;
+      return `<tr class="${miens.includes(q.pilote) ? "moi" : ""} ${out ? "elimine" : ""}${n > 0 && i === SEANCES[n - 1].garde ? " coupe" : ""}"><td>${i + 1}</td><td><i class="trait" style="--eq:${e.couleur}"></i>${pil(q.pilote).code} <span class="disc">${pil(q.pilote).nom}</span></td><td>${q.temps ? (i === 0 ? formatTour(q.temps) : `+${(q.temps - ref).toFixed(3)}`) : "—"}</td></tr>`;
+    })
+    .join("");
+  const enLice = n === 0 ? miens : miens.filter((id) => w.enLice.includes(id));
+  const choixRisque = enLice
+    .map(
+      (id) => `<div class="choix-pneu" data-p="${id}"><span><b>${pil(id).code}</b></span>
+        ${RISQUES.map(([r, nom, aide]) => `<button data-risque="${r}" class="${(w.risques[id] ?? 0) === r ? "actif" : ""}" title="${aide}">${nom}</button>`).join("")}</div>`,
+    )
+    .join("");
+  app.innerHTML = `
+    <section class="qualifs" style="--eq:${eq(c.ecurie).couleur}">
+      <header class="bandeau"><div><h1>${w.gp.pays} Qualifications · ${SEANCES[n].nom}</h1><p>${w.gp.nom}${(w.meteo[1] ?? 0) > 0 ? " · piste mouillée 🌧️" : ""} · ${n === 0 ? "les 6 derniers sont éliminés" : n === 1 ? "encore 6 éliminés" : "les 10 meilleurs se battent pour la pole"}</p></div></header>
+      <section class="depart">
+        ${enLice.length ? `<h3>Prise de risque en ${SEANCES[n].nom}</h3><p class="sous">« À la limite » fait gagner un peu plus d'un dixième, mais une faute coûte la séance.</p>${choixRisque}` : `<h3>Nos deux pilotes sont éliminés</h3>`}
+        <button class="btn-go" data-act="seance">Lancer la ${SEANCES[n].nom} ▶</button>
+        <button class="btn-sec" data-act="tout">Simuler toutes les qualifs ⏭</button>
+      </section>
+      <div class="tableau"><table><thead><tr><th>#</th><th>Pilote</th><th>Temps</th></tr></thead><tbody>${lignes}</tbody></table></div>
+    </section>`;
+  app.querySelectorAll<HTMLElement>(".choix-pneu").forEach((d) =>
+    d.querySelectorAll<HTMLButtonElement>("[data-risque]").forEach((b) =>
+      b.addEventListener("click", () => {
+        w.risques[d.dataset.p!] = Number(b.dataset.risque);
+        ecranQualifs();
+      }),
+    ),
+  );
+  app.querySelector('[data-act="seance"]')!.addEventListener("click", () => {
+    lancerSeance(c, w);
+    ecranQualifs();
+  });
+  app.querySelector('[data-act="tout"]')!.addEventListener("click", () => {
+    while (w.seance < 3) lancerSeance(c, w);
+    ecranQualifs();
+  });
+  window.scrollTo(0, 0);
+}
+
+// ——— Grille de départ et pneus ———
+
+function ecranGrille(): void {
   const c = carriere!;
   const w = preparerWeekEnd(c);
   const mouille = (w.meteo[1] ?? 0) > 0;
-  if (!w.qualif.length) w.qualif = qualifier(w.gp, creerRng(graineGP(c, 2)), mouille, w.opts);
   const pole = w.qualif[0].temps;
   const miens = mesPilotes(c);
+  const sprint = SPRINTS.has(w.gp.id) && !w.sprintLignes;
   const choix: Gomme[] = mouille ? ["I", "W"] : SECS;
-  for (const id of miens) if (!w.gommes[id] || !choix.includes(w.gommes[id])) w.gommes[id] = mouille ? (w.meteo[1] === 2 ? "W" : "I") : "M";
+  for (const id of miens) if (!w.gommes[id] || !choix.includes(w.gommes[id])) w.gommes[id] = mouille ? (w.meteo[1] === 2 ? "W" : "I") : sprint ? "S" : "M";
 
   const lignes = w.qualif
     .map((q, i) => {
       const p = pil(q.pilote);
       const e = eq(equipeDe(c)[q.pilote]);
-      const sep = i === 10 ? ' class="coupe"' : i === 16 ? ' class="coupe"' : "";
+      const sep = i === 10 || i === 16 ? ' class="coupe"' : "";
       const moi = miens.includes(q.pilote) ? "moi" : "";
       const session = i < 10 ? "Q3" : i < 16 ? "Q2" : "Q1";
       return `<tr${sep}><td>${i + 1}</td><td class="${moi}"><i class="trait" style="--eq:${e.couleur}"></i>${p.code} <span class="disc">${p.nom}</span></td><td class="disc">${session}</td><td>${i === 0 ? formatTour(q.temps) : `+${(q.temps - pole).toFixed(3)}`}</td></tr>`;
@@ -924,16 +1110,16 @@ function ecranQualifs(): void {
 
   app.innerHTML = `
     <section class="qualifs" style="--eq:${eq(c.ecurie).couleur}">
-      <header class="bandeau"><div><h1>${w.gp.pays} Qualifications</h1><p>${w.gp.nom}${mouille ? " · piste mouillée 🌧️" : ""}</p></div></header>
-      <div class="tableau"><table><thead><tr><th>#</th><th>Pilote</th><th class="disc">Session</th><th>Temps</th></tr></thead><tbody>${lignes}</tbody></table></div>
+      <header class="bandeau"><div><h1>${w.gp.pays} Grille de départ${sprint ? " du sprint" : ""}</h1><p>${w.gp.nom}${mouille ? " · piste mouillée 🌧️" : ""}${sprint ? ` · sprint de ${Math.ceil(w.gp.tours / 3)} tours, points aux 8 premiers` : ""}</p></div></header>
       <section class="depart">
         <h3>Pneus de départ</h3>
-        <p class="sous">${mouille ? "La piste est mouillée : intermédiaires ou pneus pluie." : "Tendres = rapides mais s'usent vite. Durs = lents mais endurants. Sur piste sèche, il faut utiliser au moins 2 types de pneus secs pendant la course."}</p>
+        <p class="sous">${mouille ? "La piste est mouillée : intermédiaires ou pneus pluie." : sprint ? "Course courte, pas d'arrêt obligatoire : les tendres sont souvent le bon choix." : "Tendres = rapides mais s'usent vite. Durs = lents mais endurants. Sur piste sèche, il faut utiliser au moins 2 types de pneus secs pendant la course."}</p>
         ${choixPneus}
         <p class="meteo-rappel">${w.prevision}</p>
-        <button class="btn-go" data-act="depart">🚦 Départ !</button>
+        <button class="btn-go" data-act="depart">🚦 ${sprint ? "Départ du sprint" : "Départ !"}</button>
         <button class="btn-sec" data-act="qg">← QG</button>
       </section>
+      <div class="tableau"><table><thead><tr><th>#</th><th>Pilote</th><th class="disc">Séance</th><th>Temps</th></tr></thead><tbody>${lignes}</tbody></table></div>
     </section>`;
 
   app.querySelectorAll<HTMLElement>(".choix-pneu").forEach((d) =>
@@ -944,7 +1130,7 @@ function ecranQualifs(): void {
       }),
     ),
   );
-  app.querySelector('[data-act="depart"]')!.addEventListener("click", ecranCourse);
+  app.querySelector('[data-act="depart"]')!.addEventListener("click", () => ecranCourse(sprint));
   app.querySelector('[data-act="qg"]')!.addEventListener("click", () => ecranQG());
   window.scrollTo(0, 0);
 }
@@ -954,11 +1140,12 @@ function ecranQualifs(): void {
 const VITESSES = [0, 1, 2, 4, 10];
 const SEC_PAR_TOUR: Record<number, number> = { 1: 4, 2: 2, 4: 1, 10: 0.4 };
 
-function ecranCourse(): void {
+function ecranCourse(sprint = false): void {
   const c = carriere!;
   const w = we!;
   const miens = mesPilotes(c);
-  const course = creerCourse(w.gp, w.qualif.map((q) => q.pilote), miens, w.gommes, w.meteo, graineGP(c, 3), w.opts);
+  const gpCourse = sprint ? { ...w.gp, tours: Math.ceil(w.gp.tours / 3) } : w.gp;
+  const course = creerCourse(gpCourse, w.qualif.map((q) => q.pilote), miens, w.gommes, w.meteo, graineGP(c, sprint ? 4 : 3), { ...w.opts, sprint });
   const tr = trace(w.gp.id);
   let vitesse = 1;
   let vu = 0; // événements déjà traités
@@ -967,7 +1154,7 @@ function ecranCourse(): void {
   app.innerHTML = `
     <section class="course" style="--eq:${eq(c.ecurie).couleur}">
       <header class="barre-course">
-        <span class="bc-gp">${w.gp.pays} <span class="disc">${w.gp.lieu}</span></span>
+        <span class="bc-gp">${w.gp.pays} <span class="disc">${w.gp.lieu}</span>${sprint ? " · SPRINT" : ""}</span>
         <span class="bc-tour" id="c-tour"></span>
         <span id="c-meteo"></span>
         <span class="bc-drapeau" id="c-drapeau"></span>
@@ -1211,8 +1398,13 @@ function ecranCourse(): void {
   function terminer(): void {
     stopAnimation();
     const lignes = resultat(course);
-    enregistrerCourse(c, lignes, w.qualif[0].pilote, course.record?.pilote ?? null);
     const record = course.record;
+    if (sprint) {
+      w.sprintLignes = lignes;
+      w.gommes = {};
+      return ecranResultats(w.gp, lignes, w.qualif[0].pilote, record, true);
+    }
+    enregistrerCourse(c, lignes, w.qualif[0].pilote, course.record?.pilote ?? null, w.sprintLignes);
     we = null;
     ecranResultats(w.gp, lignes, w.qualif[0].pilote, record);
   }
@@ -1226,7 +1418,7 @@ function ecranCourse(): void {
 
 // ——— Résultats ———
 
-function ecranResultats(gp: GrandPrix, lignes: Ligne[], pole: string, record: { pilote: string; temps: number } | null): void {
+function ecranResultats(gp: GrandPrix, lignes: Ligne[], pole: string, record: { pilote: string; temps: number } | null, sprint = false): void {
   const c = carriere!;
   const miens = mesPilotes(c);
   const total = lignes.filter((l) => miens.includes(l.pilote)).reduce((s, l) => s + l.points, 0);
@@ -1240,7 +1432,7 @@ function ecranResultats(gp: GrandPrix, lignes: Ligne[], pole: string, record: { 
   const podium = lignes.slice(0, 3).map((l) => pil(l.pilote));
   app.innerHTML = `
     <section class="resultats" style="--eq:${eq(c.ecurie).couleur}">
-      <header class="bandeau"><div><h1>${gp.pays} ${gp.nom}</h1><p>Résultat de la course</p></div><div class="rang"><b>+${total}</b><small>pts pour ${eq(c.ecurie).nom}</small></div></header>
+      <header class="bandeau"><div><h1>${gp.pays} ${gp.nom}</h1><p>${sprint ? "Résultat du sprint" : "Résultat de la course"}</p></div><div class="rang"><b>+${total}</b><small>pts pour ${eq(c.ecurie).nom}</small></div></header>
       <div class="podium">
         <div class="p2"><span>${podium[1]?.code ?? ""}</span><i>2</i></div>
         <div class="p1"><span>${podium[0]?.code ?? ""}</span><i>1</i></div>
@@ -1248,9 +1440,9 @@ function ecranResultats(gp: GrandPrix, lignes: Ligne[], pole: string, record: { 
       </div>
       <p class="sous">Pole : ${pil(pole).nom}${record ? ` · Meilleur tour : ${pil(record.pilote).nom} en ${formatTour(record.temps)}` : ""}</p>
       <div class="tableau"><table><thead><tr><th>#</th><th>Pilote</th><th class="disc">Écurie</th><th>Écart</th><th>Pts</th></tr></thead><tbody>${rows}</tbody></table></div>
-      <button class="btn-go" data-act="qg">Conférence de presse ▶</button>
+      <button class="btn-go" data-act="qg">${sprint ? "Vers la course du dimanche ▶" : "Conférence de presse ▶"}</button>
     </section>`;
-  app.querySelector('[data-act="qg"]')!.addEventListener("click", () => ecranPresse("Conférence d'après-course", questionsApresGP(c, lignes), () => ecranQG("accueil")));
+  app.querySelector('[data-act="qg"]')!.addEventListener("click", () => (sprint ? ecranGrille() : ecranPresse("Conférence d'après-course", questionsApresGP(c, lignes), () => ecranQG("accueil"))));
   window.scrollTo(0, 0);
 }
 

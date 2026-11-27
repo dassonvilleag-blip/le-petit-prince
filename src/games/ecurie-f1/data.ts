@@ -319,3 +319,7 @@ export const ROLES: { id: Role; nom: string; effet: string; salaire: number }[] 
 
 export const PRENOMS = ["Marc", "Julien", "Sophie", "Andrea", "James", "Laura", "Pierre", "Hannah", "Luca", "Tom", "Elena", "Simon", "Clara", "Rob", "Giulia", "Ben", "Nadia", "Paolo", "Kate", "Hugo", "Ines", "Matteo", "Oliver", "Sven"];
 export const NOMS = ["Moreau", "Fischer", "Bianchi", "Clarke", "Dubois", "Keller", "Rossi", "Hughes", "Lindqvist", "Marchetti", "Walsh", "Girard", "Brandt", "Costa", "Fletcher", "Weber", "Lambert", "Ferrara", "Hale", "Novak", "Ortega", "Petit", "Reyes", "Sato"];
+
+// ——— Étape D : week-ends sprint ———
+export const SPRINTS = new Set(["chine", "miami", "canada", "silverstone", "paysbas", "singapour"]);
+export const POINTS_SPRINT = [8, 7, 6, 5, 4, 3, 2, 1];
