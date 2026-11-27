@@ -19,6 +19,7 @@ import {
 } from "./data.ts";
 import type { AttrCourse } from "./sim.ts";
 import type { Carriere } from "./state.ts";
+import { STAFF_REEL, type StaffReel } from "./monde.ts";
 import { ajouterJours, choisir, ecrire, entre, hasard, m$, poster } from "./outils.ts";
 
 export type Statut = "n1" | "egal" | "n2";
@@ -125,15 +126,15 @@ function nomStaff(): string {
   return `${choisir(PRENOMS)} ${choisir(NOMS)}`;
 }
 
-function creerStaff(c: Carriere, role: Role, note: number, marche = false): Staff {
+function creerStaff(c: Carriere, role: Role, note: number, marche = false, reel?: StaffReel): Staff {
   const r = ROLES.find((x) => x.id === role)!;
-  const n = clamp(Math.round(note), 4, 20);
+  const n = clamp(Math.round(reel?.note ?? note), 4, 20);
   return {
     id: c.prochainId++,
-    nom: nomStaff(),
+    nom: reel?.nom ?? nomStaff(),
     role,
     note: n,
-    age: Math.round(entre(32, 62)),
+    age: reel?.naissance ? c.annee - reel.naissance : Math.round(entre(32, 62)),
     salaire: Math.round(r.salaire * (n / 15) ** 2 * (marche ? 1.15 : 1) * 10) / 10,
     fin: c.annee + 1 + Math.floor(entre(0, 1.99)),
   };
@@ -144,7 +145,8 @@ const NOTE_TAILLE = { grande: 16, moyenne: 13, petite: 11 };
 export function staffInitial(c: Carriere): void {
   const base = NOTE_TAILLE[ECONOMIE[c.ecurie].taille];
   c.staff = {};
-  for (const r of ROLES) c.staff[r.id] = creerStaff(c, r.id, base + entre(-2, 2));
+  // le vrai staff de l'écurie quand on le connaît, des profils générés sinon
+  for (const r of ROLES) c.staff[r.id] = creerStaff(c, r.id, base + entre(-2, 2), false, STAFF_REEL[c.ecurie]?.[r.id]);
   renouvelerMarcheStaff(c);
 }
 

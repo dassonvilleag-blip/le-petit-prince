@@ -71,3 +71,8 @@ export function m$(x: number, signe = false): string {
   const s = Math.abs(x) >= 100 ? x.toFixed(0) : x.toFixed(1);
   return `${signe && x > 0 ? "+" : ""}${s.replace(".", ",")} M$`;
 }
+
+// Première lettre en minuscule (garde les noms propres : « Président de Ferrari » → « président de Ferrari »).
+export function minuscule(s: string): string {
+  return s.charAt(0).toLowerCase() + s.slice(1);
+}

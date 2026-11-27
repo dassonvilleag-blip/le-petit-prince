@@ -4,7 +4,7 @@
 
 import { CALENDRIER, ECONOMIE, ECURIES, MOTORISTES, PILOTE_PAR_ID, SAISON, type GrandPrix, type Piece, type Role } from "./data.ts";
 import type { Ligne, OptionsCourse } from "./sim.ts";
-import { ajouterJours, hasard, joursEntre, poster } from "./outils.ts";
+import { ajouterJours, hasard, joursEntre, minuscule, poster } from "./outils.ts";
 import { proposerGuide, repondreGuide, semaineGuide } from "./guide.ts";
 import { heuresParSemaine, nouvellesVoitures, perfEquipe, perfPour, piecesInitiales, semaineUsine, type Ambition, type Installation } from "./usine.ts";
 import {
@@ -22,7 +22,8 @@ import {
   type PreContrat,
   type Staff,
 } from "./equipe.ts";
-import { confianceInitiale, directionApresCourse, directionFinDeSaison, directionSemaine, fixerObjectif, repondrePoste } from "./direction.ts";
+import { confianceInitiale, directeursInitiaux, directionApresCourse, directionFinDeSaison, directionSemaine, fixerObjectif, patron, profil, repondrePoste, type Objectif } from "./direction.ts";
+import { BASE } from "./monde.ts";
 import { argentApresCourse, argentFinDeSaison, finDeMois, repondreSponsor, semaineArgent, sponsorsInitiaux } from "./argent.ts";
 
 export const CLE = "ecurie-f1:carriere";
@@ -141,12 +142,26 @@ export interface Carriere {
   confiance: number; // 0-100, confiance du propriétaire
   reputation: number; // 0-100, réputation du team principal
   objectifRang: number;
+  objectifs: Objectif[];
+  alerteGarder?: boolean;
   annonce: "victoire" | "podium" | "points" | null; // promesse faite à la presse
   presseVues?: string[]; // sujets de presse récents (évite les redites)
   guide?: number; // prochaine étape du guide de démarrage (-1 : fini ou refusé)
   licencie: boolean;
   stats: Stats;
+  // le monde
+  joueur: Joueur;
+  base: string; // version de la base de données au début de la carrière
+  directeurs: Record<string, { nom: string; depuis: number; credit: number }>; // team principal de chaque écurie
+  tpLibres: string[]; // team principals sans poste
+  vacances?: string[]; // écuries qui viennent de limoger leur patron
 }
+
+export interface Joueur {
+  nom: string;
+  pays: string;
+}
+export const JOUEUR_DEFAUT: Joueur = { nom: "Toi", pays: "🇫🇷" };
 
 // ——— Création, sauvegarde ———
 
@@ -155,7 +170,7 @@ function rangsInitiaux(): Record<string, number> {
   return Object.fromEntries(tri.map((e, i) => [e.id, i + 1]));
 }
 
-export function nouvelleCarriere(ecurie: string): Carriere {
+export function nouvelleCarriere(ecurie: string, joueur: Joueur = JOUEUR_DEFAUT): Carriere {
   const rangs = rangsInitiaux();
   const eco = ECONOMIE[ecurie];
   const c: Carriere = {
@@ -201,8 +216,14 @@ export function nouvelleCarriere(ecurie: string): Carriere {
     annonce: null,
     licencie: false,
     stats: { ...STATS_VIDES },
+    joueur: { ...joueur },
+    base: BASE.version,
+    objectifs: [],
+    directeurs: {},
+    tpLibres: [],
   };
   fixerObjectif(c);
+  directeursInitiaux(c);
   initialiserPersonnel(c);
   c.heures = heuresParSemaine(rangs[ecurie]) * 3;
   sponsorsInitiaux(c, rangs[ecurie]);
@@ -235,9 +256,13 @@ function messagesDeBienvenue(c: Carriere): void {
   );
   poster(
     c,
-    "Le propriétaire",
+    patron(c),
     `Bienvenue chez ${e.nom}`,
-    `Te voilà team principal de ${e.nom}. On a fini P${r} chez les constructeurs l'an dernier. Cette saison, l'objectif est de finir P${c.objectifRang} ou mieux. Je jugerai sur les résultats. Le premier Grand Prix est en Australie le 8 mars, d'ici là il y a de quoi faire à l'usine.`,
+    `${c.joueur.nom === JOUEUR_DEFAUT.nom ? "Te" : `${c.joueur.nom}, te`} voilà team principal de ${e.nom}. Je suis ${profil(c.ecurie).patron}, ${minuscule(profil(c.ecurie).titrePatron)} : c'est à moi que tu rends des comptes.
+« ${profil(c.ecurie).devise} »
+On a fini P${r} chez les constructeurs l'an dernier. Tes objectifs pour cette saison :
+${c.objectifs.map((o) => `• ${o.texte}`).join("\n")}
+Je te jugerai sur l'ensemble, pas seulement sur le classement. Le premier Grand Prix est en Australie le 8 mars.`,
     { important: true },
   );
 }
@@ -259,6 +284,13 @@ export function charger(): Carriere | null {
         fixerObjectif(c);
       }
       if (!c.stats) c.stats = { ...STATS_VIDES };
+      if (!c.joueur) {
+        // sauvegarde d'avant la base du monde réel
+        c.joueur = { ...JOUEUR_DEFAUT };
+        c.base = "2026.0";
+        directeursInitiaux(c);
+      }
+      if (!c.objectifs) fixerObjectif(c);
       enregistrerIdentites(c);
       return c;
     }
@@ -508,7 +540,8 @@ export function saisonSuivante(c: Carriere): void {
   poster(c, "Direction technique", grandReglement ? `Nouveau règlement technique ${c.annee}` : `La voiture ${c.annee} est prête`, grandReglement ? `La FIA a changé le règlement : toutes les voitures repartent presque de zéro, la hiérarchie peut être bouleversée. Le travail fait en avance compte double. ${texteVoiture}` : `Les écarts se resserrent avec la nouvelle voiture, comme chaque hiver. ${texteVoiture}`, { important: true });
   if (mercato.length) poster(c, "Ressources humaines", `L'équipe ${c.annee}`, mercato.join("\n"), { important: true });
   fixerObjectif(c);
-  if (!c.licencie) poster(c, "Le propriétaire", `Saison ${c.annee}`, `On a fini P${rang + 1} l'an dernier. Objectif de cette saison : P${c.objectifRang} ou mieux.`, { important: true });
+  if (!c.licencie) poster(c, patron(c), `Saison ${c.annee}`, `On a fini P${rang + 1} l'an dernier. Tes objectifs pour cette saison :
+${c.objectifs.map((o) => `• ${o.texte}`).join("\n")}`, { important: true });
   sauver(c);
 }
 
