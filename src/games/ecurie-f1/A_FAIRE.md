@@ -1,4 +1,4 @@
-# Écurie F1 : passation (état au 27/11/2026, 17h20)
+# Écurie F1 : passation (état au 27/11/2026, après le brouillard de performance)
 
 ## Contexte
 - Jeu de gestion d'écurie F1 « comme Football Manager », fait pour le beau-père de l'utilisateur (fan de F1). Jouable sur PC et téléphone.
@@ -45,6 +45,7 @@
 - `reglement.ts` : 4 moteurs par saison, pénalités de grille, permis à 12 points, suspensions.
 - `production.ts` : CFD et ATR, pièces de rechange, livraison des évolutions, partenariats techniques.
 - `usine.ts`, `argent.ts`, `equipe.ts`, `presse.ts` (~25 sujets sans redite), `guide.ts` (guide de démarrage en 7 messages).
+- `brouillard.ts` : le brouillard de performance. Biais de perception par écurie tirés d'une graine stable (rejouable), essais d'hiver à Bahreïn, rivaux qui cachent leur jeu, estimation qui converge vers la vérité en 4 courses. `perfEstimee` / `hierarchieEstimee` sont ce que l'accueil affiche ; `perfEquipe` reste la vérité.
 - `main.ts` : tous les écrans (~1900 lignes).
 
 ## Déjà fait (en ligne)
@@ -57,31 +58,29 @@
   - presse et direction ;
   - week-end complet (essais, Q1/Q2/Q3, sprints).
 - Les phases 1 à 6 ajoutées le 27/11 : monde réel, délégation et marché du staff, filière des jeunes, règlement 2026, vrais circuits, usine réaliste.
+- Brouillard de performance (27/11) : essais d'hiver à Bahreïn, hiérarchie floue en début de saison qui se précise course après course, rivaux qui cachent leur jeu puis sont démasqués après 3 GP. Accueil (panneau Hiérarchie + carte GP) basé sur l'estimation, pas sur la vérité.
 
 ## Reste à faire
 ### A. Idées « sensationnelles » (promises au joueur, à faire dans cet ordre)
-1. **Brouillard de performance :**
-   - essais d'hiver à Bahreïn ;
-   - hiérarchie « estimée » floue sur l'accueil jusqu'aux premières courses ;
-   - certains rivaux cachent leur jeu.
-2. **Politique de la F1 :**
+- ✅ **Brouillard de performance** (fait le 27/11) : essais d'hiver à Bahreïn, hiérarchie floue qui se dissipe en 4 courses, rivaux qui cachent leur jeu. Voir `brouillard.ts`.
+1. **Politique de la F1 :**
    - Commission F1 où l'on vote des règles (alliances, marchandages) ;
    - réclamations contre un rival (aileron flexible…) jugées par la FIA ;
    - directives techniques.
-3. **Enquêtes de la FIA :**
+2. **Enquêtes de la FIA :**
    - dépassement du plafond budgétaire, avec des sanctions graduées (amende, heures de soufflerie retirées, points) ;
    - ingénieur débauché qui arrive avec des données de son ancienne écurie.
-4. **Marché des pilotes enrichi :**
+3. **Marché des pilotes enrichi :**
    - agents durs en affaires ;
    - clauses de performance et de sortie ;
    - pilotes payants (soutien d'un sponsor ou d'un pays) ;
    - rivalités entre équipiers (moral, consignes refusées).
-5. **Alchimie pilote–ingénieur de course :** bonus quand un duo dure, malus quand on le sépare.
-6. **Débriefing avec télémétrie :** courbes des temps au tour, comparaison des deux pilotes, usure, analyse du stratège.
-7. **Radio vivante :** pilote énervé, « Leave me alone », consigne refusée, avec des effets sur le moral et la presse.
-8. **Paddock vivant sur des décennies :** rachats d'écuries, nouveaux entrants, départ d'un constructeur, pilotes qui deviennent team principals.
-9. **Documentaire de fin de saison** façon Drive to Survive (moments forts mis en scène).
-10. **Records et Hall of Fame :** plus jeune vainqueur, séries, palmarès du joueur comparé aux légendes (Ron Dennis, Jean Todt).
+4. **Alchimie pilote–ingénieur de course :** bonus quand un duo dure, malus quand on le sépare.
+5. **Débriefing avec télémétrie :** courbes des temps au tour, comparaison des deux pilotes, usure, analyse du stratège.
+6. **Radio vivante :** pilote énervé, « Leave me alone », consigne refusée, avec des effets sur le moral et la presse.
+7. **Paddock vivant sur des décennies :** rachats d'écuries, nouveaux entrants, départ d'un constructeur, pilotes qui deviennent team principals.
+8. **Documentaire de fin de saison** façon Drive to Survive (moments forts mis en scène).
+9. **Records et Hall of Fame :** plus jeune vainqueur, séries, palmarès du joueur comparé aux légendes (Ron Dennis, Jean Todt).
 
 ### B. Équilibrage (après les retours du beau-père)
 Repéré par les bots :
