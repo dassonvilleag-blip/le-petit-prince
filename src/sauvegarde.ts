@@ -40,6 +40,7 @@ const JEUX: [RegExp, string][] = [
   [/^les-des-menteurs/, "Les Dés Menteurs"],
   [/^roi-des-pirates/, "Le Roi des Pirates"],
   [/^tarot-/, "Le Tarot"],
+  [/^ecurie-f1/, "Écurie F1"],
 ];
 
 export function nomDuJeu(cle: string): string {
