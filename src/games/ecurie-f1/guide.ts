@@ -4,6 +4,7 @@
 
 import type { Carriere } from "./state.ts";
 import { poster } from "./outils.ts";
+import { patron } from "./direction.ts";
 
 const ETAPES: { de: string; sujet: string; corps: string }[] = [
   {
@@ -42,7 +43,8 @@ L'académie forme des jeunes : certains deviendront peut-être des champions.`,
   {
     de: "Le propriétaire",
     sujet: "Guide 5/7 : la direction et la presse",
-    corps: `Sur l'accueil, tu vois ma confiance en toi et ton objectif de la saison. Atteins-le et tout ira bien. Sinon, je finirai par chercher quelqu'un d'autre.
+    corps: `Sur l'accueil, tu vois ma confiance en toi et tes objectifs de la saison : classement, mais aussi finances, jeunes ou image selon ce qui compte pour moi. Je te juge sur l'ensemble. Si ça ne va pas, je finirai par chercher quelqu'un d'autre.
+Chaque écurie a son patron et ses attentes : chez Ferrari on exige le titre, chez Haas on surveille chaque dollar.
 Avant et après chaque course, la presse te pose des questions. Tes réponses jouent sur le moral des pilotes, sur ma confiance, sur ta réputation et sur les sponsors.
 Attention aux promesses : si tu annonces une victoire et que tu finis loin, on te le fera payer. Une bonne réputation attire les offres des grandes écuries.`,
   },
@@ -93,6 +95,6 @@ export function semaineGuide(c: Carriere): void {
 function envoyerEtape(c: Carriere): void {
   const e = ETAPES[c.guide!];
   if (!e) return void (c.guide = -1);
-  poster(c, e.de, e.sujet, e.corps, { important: true });
+  poster(c, e.de === "Le propriétaire" ? patron(c) : e.de, e.sujet, e.corps, { important: true });
   c.guide = c.guide! + 1 < ETAPES.length ? c.guide! + 1 : -1;
 }

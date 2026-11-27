@@ -1504,3 +1504,111 @@ tr.elimine td {
 .qualifs .depart {
   margin: 0 0 14px;
 }
+
+/* ——— Monde réel : identité, patrons, objectifs, paddock ——— */
+.identite {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 0 18px;
+}
+.identite label {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--doux);
+  font-size: 0.85rem;
+}
+.identite input,
+.identite select {
+  padding: 10px 12px;
+  border: 1px solid var(--ligne);
+  border-radius: 10px;
+  background: var(--panneau);
+  color: var(--texte);
+  font: inherit;
+  font-size: 1rem;
+}
+.choix h2 {
+  margin: 0 0 4px;
+}
+.ce-patron {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ligne);
+  font-size: 0.85rem;
+}
+.ce-patron small {
+  color: var(--doux);
+}
+.objectifs {
+  margin: 10px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+.objectifs li {
+  display: flex;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 0.9rem;
+}
+.objectifs li.ko {
+  color: #ff8a80;
+}
+table.paddock td small {
+  display: block;
+  color: var(--doux);
+  font-size: 0.75rem;
+}
+table.paddock tr.moi td {
+  background: var(--panneau2);
+}
+.pastille-eq {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+}
+.accueil .version {
+  margin-top: 18px;
+  color: var(--doux);
+  font-size: 0.8rem;
+}
+@media (max-width: 560px) {
+  .onglets {
+    flex-wrap: wrap;
+  }
+  .onglets button {
+    flex: 1 1 30%;
+    border-radius: 8px;
+  }
+  table.paddock thead {
+    display: none;
+  }
+  table.paddock tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    padding: 6px 0;
+    border-bottom: 1px solid var(--ligne);
+  }
+  table.paddock td {
+    display: block;
+    padding: 2px 10px;
+    overflow-wrap: anywhere;
+    border: 0;
+    text-align: left;
+  }
+  table.paddock td:first-child {
+    grid-column: 1 / -1;
+    font-weight: 700;
+  }
+  table.paddock td[data-l]::before {
+    content: attr(data-l);
+    display: block;
+    color: var(--doux);
+    font-size: 0.7rem;
+    text-transform: uppercase;
+  }
+}

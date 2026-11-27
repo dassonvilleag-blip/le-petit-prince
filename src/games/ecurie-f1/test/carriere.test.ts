@@ -83,6 +83,10 @@ test("trois saisons de suite : le mercato garde des grilles valides", () => {
     assert.ok(tous.every((id) => id && c.pilotes[id] && !c.pilotes[id].retraite), "baquets remplis par des pilotes actifs");
     assert.equal(new Set(tous).size, 22, "pas de pilote dans deux écuries");
     for (const [e, ids] of Object.entries(c.alignement)) for (const id of ids) assert.equal(c.pilotes[id].contrat.ecurie, e);
+    // chaque écurie a un team principal, et c'est le joueur dans la sienne
+    assert.equal(Object.keys(c.directeurs).length, 11);
+    if (!c.licencie) assert.equal(c.directeurs[c.ecurie].nom, c.joueur.nom);
+    assert.ok(c.objectifs.length >= 2 && c.objectifs[0].type === "rang");
   }
   console.log({ annee: c.annee, alpine: c.alignement.alpine, retraites: Object.values(c.pilotes).filter((p) => p.retraite).length });
 });
@@ -91,7 +95,7 @@ test("un team principal renvoyé reçoit des offres et repart ailleurs", () => {
   setAlea(creerRng(5));
   const c = nouvelleCarriere("mclaren");
   c.confiance = 20;
-  changerConfiance(c, -15);
+  changerConfiance(c, -30); // état de grâce : les coups sont amortis la première saison
   assert.ok(c.licencie);
   assert.equal(continuer(c), "message");
   const offre = c.messages.find((m) => m.actions?.some((a) => a.code.startsWith("poste:")) && !m.fait)!;

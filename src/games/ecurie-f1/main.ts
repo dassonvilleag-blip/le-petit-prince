@@ -67,8 +67,9 @@ import {
   type Installation,
 } from "./usine.ts";
 import { EMPLACEMENTS_SPONSORS, texteObjectif } from "./argent.ts";
-import { dateCourte, dateLongue, joursEntre, m$ } from "./outils.ts";
-import { texteConfiance, texteReputation } from "./direction.ts";
+import { dateCourte, dateLongue, joursEntre, m$, minuscule } from "./outils.ts";
+import { etatObjectif, profil, texteConfiance, texteReputation } from "./direction.ts";
+import { BASE, NATIONALITES, STAFF_REEL, type ProfilEcurie } from "./monde.ts";
 import { appliquerReponse, questionsApresGP, questionsAvantGP, revueDePresse, type Question } from "./presse.ts";
 import {
   COUT_ACADEMIE,
@@ -154,6 +155,7 @@ function ecranAccueil(): void {
              <button class="btn-sec" data-act="nouvelle">Nouvelle carrière</button>`
           : `<button class="btn-go" data-act="nouvelle">Nouvelle carrière</button>`
       }
+      <p class="version">${BASE.libelle}${c && c.base !== BASE.version ? ` · ta carrière en cours garde sa base d'origine (${c.base})` : ""}</p>
     </section>`;
   app.querySelector('[data-act="continuer"]')?.addEventListener("click", () => ecranQG());
   app.querySelector('[data-act="nouvelle"]')?.addEventListener("click", () => {
@@ -162,11 +164,27 @@ function ecranAccueil(): void {
   });
 }
 
+const CLE_JOUEUR = "ecurie-f1:joueur";
+function attentes(p: ProfilEcurie): string {
+  return `${p.exigence >= 2 ? "très exigeant" : p.exigence === 1 ? "exigeant" : "raisonnable"}, ${p.patience < 0.8 ? "peu patient" : p.patience > 1.2 ? "patient" : "patience normale"}`;
+}
+
 function ecranChoixEcurie(): void {
+  let joueur = { nom: "", pays: "🇫🇷" };
+  try {
+    joueur = { ...joueur, ...JSON.parse(localStorage.getItem(CLE_JOUEUR) ?? "{}") };
+  } catch {
+    /* rien */
+  }
   app.innerHTML = `
     <section class="choix">
-      <h1>Choisis ton écurie</h1>
-      <p class="sous">Plus la voiture est rapide, plus on attend des résultats.</p>
+      <h1>Nouvelle carrière</h1>
+      <div class="identite">
+        <label>Ton nom de team principal<input id="nom-joueur" maxlength="30" placeholder="Prénom Nom" value="${joueur.nom.replace(/"/g, "&quot;")}" /></label>
+        <label>Nationalité<select id="pays-joueur">${NATIONALITES.map(([d, n]) => `<option value="${d}" ${d === joueur.pays ? "selected" : ""}>${d} ${n}</option>`).join("")}</select></label>
+      </div>
+      <h2>Choisis ton écurie</h2>
+      <p class="sous">Chaque écurie a son patron et ses attentes : plus la voiture est rapide, plus on attend des résultats.</p>
       <div class="grille-ecuries">
         ${ECURIES.map(
           (e) => `
@@ -175,6 +193,7 @@ function ecranChoixEcurie(): void {
             <span class="ce-nom">${e.nom}</span>
             <span class="ce-moteur">moteur ${e.moteur}</span>
             <span class="ce-pilotes">${e.pilotes.map((p) => `${pil(p).pays} ${pil(p).nom}`).join("<br>")}</span>
+            <span class="ce-patron">Patron : <b>${profil(e.id).patron}</b><br><small>${attentes(profil(e.id))}</small></span>
             <span class="ce-note" title="Performance de la voiture">${etoiles(e.voiture)}</span>
           </button>`,
         ).join("")}
@@ -184,8 +203,15 @@ function ecranChoixEcurie(): void {
   app.querySelector('[data-act="retour"]')!.addEventListener("click", ecranAccueil);
   app.querySelectorAll<HTMLButtonElement>(".carte-ecurie").forEach((b) =>
     b.addEventListener("click", () => {
+      const nom = (app.querySelector<HTMLInputElement>("#nom-joueur")!.value.trim() || "Toi").slice(0, 30);
+      const pays = app.querySelector<HTMLSelectElement>("#pays-joueur")!.value;
+      try {
+        localStorage.setItem(CLE_JOUEUR, JSON.stringify({ nom, pays }));
+      } catch {
+        /* rien */
+      }
       effacer();
-      carriere = nouvelleCarriere(b.dataset.e!);
+      carriere = nouvelleCarriere(b.dataset.e!, { nom, pays });
       sauver(carriere);
       we = null;
       messageOuvert = carriere.messages[0]?.id ?? null; // la proposition de guide
@@ -198,7 +224,7 @@ function ecranChoixEcurie(): void {
 
 type Section = "accueil" | "messages" | "ecurie" | "usine" | "finances" | "classements";
 let section: Section = "accueil";
-let onglet: "pilotes" | "ecuries" | "calendrier" | "historique" = "pilotes";
+let onglet: "pilotes" | "ecuries" | "calendrier" | "historique" | "paddock" = "pilotes";
 let messageOuvert: number | null = null;
 let pieceOuverte: Piece | null = null;
 let toast = "";
@@ -359,8 +385,14 @@ function vueAccueil(c: Carriere): string {
     ${bloc}
     ${c.licencie ? `<div class="toast">Tu as été renvoyé. Les offres des autres écuries t'attendent dans la messagerie.</div>` : ""}
     <div class="grille-accueil">
-      <section class="panneau"><h3>Direction <small>objectif : P${c.objectifRang} chez les constructeurs</small></h3>
-        <div class="ligne-moral"><span>Confiance du propriétaire : <b>${texteConfiance(c.confiance)}</b></span>${barre(c.confiance, 0, 100, c.confiance < 25 ? "#e8312f" : c.confiance < 45 ? "#f5a623" : "#3cb043")}</div>
+      <section class="panneau"><h3>Direction <small>${profil(c.ecurie).patron}, ${minuscule(profil(c.ecurie).titrePatron)}</small></h3>
+        <div class="ligne-moral"><span>Confiance de ${profil(c.ecurie).patron.split(" ").slice(-1)[0]} : <b>${texteConfiance(c.confiance)}</b></span>${barre(c.confiance, 0, 100, c.confiance < 25 ? "#e8312f" : c.confiance < 45 ? "#f5a623" : "#3cb043")}</div>
+        <ul class="objectifs">${c.objectifs
+          .map((o) => {
+            const e = etatObjectif(c, o);
+            return `<li class="${e}"><span>${e === "ok" ? "✅" : e === "limite" ? "🟠" : "❌"}</span>${o.texte}</li>`;
+          })
+          .join("")}</ul>
         <p class="sous">Ta réputation : <b>${texteReputation(c.reputation)}</b> (${Math.round(c.reputation)}/100). Elle attire les offres des grosses écuries.${c.annonce ? ` Promesse faite à la presse : ${c.annonce === "victoire" ? "la victoire" : c.annonce === "podium" ? "un podium" : "des points"}.` : ""}</p>
       </section>
       <section class="panneau"><h3>Classement <small>P${rangE + 1} · ${ecuries[rangE].points} pts</small></h3><div class="mes-pilotes">${cartesPilotes}</div></section>
@@ -562,13 +594,16 @@ function vueClassements(c: Carriere): string {
         ? `<table><thead><tr><th>#</th><th>Écurie</th><th>V</th><th>Pts</th></tr></thead><tbody>${lignesEcuries}</tbody></table>`
         : onglet === "calendrier"
           ? `<table><thead><tr><th>#</th><th>Grand Prix</th><th>Vainqueur</th></tr></thead><tbody>${lignesCal}</tbody></table>`
-          : historique(c);
+          : onglet === "historique"
+            ? historique(c)
+            : paddock(c);
   return `
     <nav class="onglets">
       <button data-o="pilotes" class="${onglet === "pilotes" ? "actif" : ""}">Pilotes</button>
       <button data-o="ecuries" class="${onglet === "ecuries" ? "actif" : ""}">Constructeurs</button>
       <button data-o="calendrier" class="${onglet === "calendrier" ? "actif" : ""}">Calendrier</button>
       <button data-o="historique" class="${onglet === "historique" ? "actif" : ""}">Historique</button>
+      <button data-o="paddock" class="${onglet === "paddock" ? "actif" : ""}">Paddock</button>
     </nav>
     <div class="tableau">${tableau}</div>`;
 }
@@ -791,6 +826,21 @@ function brancherEcurie(c: Carriere): void {
     libererJeune(c, b.dataset.liberer!);
     re();
   });
+}
+
+function paddock(c: Carriere): string {
+  const lignes = ECURIES.map((e) => {
+    const p = profil(e.id);
+    const tp = c.directeurs[e.id]?.nom ?? p.tp;
+    const moi = e.id === c.ecurie && !c.licencie;
+    const dt = moi ? c.staff.dt?.nom : STAFF_REEL[e.id]?.dt?.nom;
+    return `<tr class="${moi ? "moi" : ""}"><td><i class="pastille-eq" style="background:${e.couleur}"></i>${e.nom}</td>
+      <td data-l="Patron">${p.patron}<small class="disc">${p.titrePatron}</small></td>
+      <td data-l="Team principal">${moi ? `${c.joueur.pays} <b>${c.joueur.nom}</b> (toi)` : tp}${p.pdg && p.pdg !== tp ? `<small class="disc">sous ${p.pdg}</small>` : ""}</td>
+      <td class="disc" data-l="Dir. technique">${dt ?? "—"}</td><td class="disc" data-l="Moteur">${e.moteur}</td></tr>`;
+  }).join("");
+  return `<table class="paddock"><thead><tr><th>Écurie</th><th>Patron</th><th>Team principal</th><th class="disc">Dir. technique</th><th class="disc">Moteur</th></tr></thead><tbody>${lignes}</tbody></table>
+    <p class="sous">${c.tpLibres.length ? `Sans poste : ${c.tpLibres.join(", ")}.` : ""} Base de données : ${c.base}.</p>`;
 }
 
 function historique(c: Carriere): string {
