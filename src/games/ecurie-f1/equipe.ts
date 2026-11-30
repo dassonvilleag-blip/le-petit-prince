@@ -18,7 +18,8 @@ import {
   type Role,
 } from "./data.ts";
 import type { AttrCourse } from "./sim.ts";
-import type { Carriere } from "./state.ts";
+import { rangsActuels, type Carriere } from "./state.ts";
+import { agentDe, bonusNegociation, facteurContre, signature } from "./marche.ts";
 import { STAFF_REEL, type StaffReel } from "./monde.ts";
 import { noteRival } from "./staff.ts";
 import { aLaLicence, pointsSL } from "./jeunes.ts";
@@ -317,6 +318,8 @@ function scoreOffre(c: Carriere, o: OffrePilote, rangs: Record<string, number>):
   s += age < 25 ? (o.annees - 1) * 2 : age > 34 ? (1 - o.annees) * 3 : 0;
   if (!p.contrat.ecurie) s += 12; // sans volant : il saute sur l'occasion
   s += (noteStaff(c, "sportif") - 12) * 0.8; // un bon directeur sportif négocie mieux
+  if (!notre) s += bonusNegociation(c, o.pilote, rangs[c.ecurie]);
+  else s += agentDe(o.pilote) === "coriace" ? -5 : agentDe(o.pilote) === "conciliant" ? 3 : 0;
   return s + (hasard() - 0.5) * 12;
 }
 
@@ -326,7 +329,7 @@ function repondre(c: Carriere, o: OffrePilote, rangs: Record<string, number>): v
   const s = o.contre ? 100 : scoreOffre(c, o, rangs);
   if (s >= 55) return accepter(c, o);
   if (s >= 40) {
-    const salaire = Math.round(o.salaire * (1 + (55 - s) / 50) * 2) / 2 + 0.5;
+    const salaire = Math.round(o.salaire * (1 + (55 - s) / 50) * facteurContre(o.pilote) * 2) / 2 + 0.5;
     const contre: OffrePilote = { ...o, id: c.prochainId++, salaire, contre: true, reponseLe: "9999-12-31" };
     c.offresPilotes.push(contre);
     poster(c, `Agent de ${nom}`, `${nom} : contre-proposition`, `Mon client est intéressé, mais il demande ${m$(salaire)} par an (au lieu de ${m$(o.salaire)}) pour ${o.annees} an${o.annees > 1 ? "s" : ""}, statut « ${STATUTS[o.statut]} ».`, {
@@ -379,13 +382,15 @@ function accepter(c: Carriere, o: OffrePilote): void {
     p.academie = false;
     c.academie = c.academie.filter((x) => x !== o.pilote);
     p.moral = 75;
-    poster(c, "Ressources humaines", `${nom} rejoint l'écurie`, `${nom} prend le volant de ${identite(remplace).nom} dès le prochain Grand Prix (${m$(o.salaire)}/an jusqu'à fin ${p.contrat.fin}). ${identite(remplace).nom} quitte l'écurie avec une indemnité de ${m$(reste)}.`, { important: true });
+    const clauses = signature(c, o.pilote, rangsActuels(c)[c.ecurie]);
+    poster(c, "Ressources humaines", `${nom} rejoint l'écurie`, `${nom} prend le volant de ${identite(remplace).nom} dès le prochain Grand Prix (${m$(o.salaire)}/an jusqu'à fin ${p.contrat.fin}). ${identite(remplace).nom} quitte l'écurie avec une indemnité de ${m$(reste)}.${clauses}`, { important: true });
     return;
   }
   // pilote sous contrat ailleurs : il arrive la saison prochaine
   if (ind > 0) ecrire(c, `Rachat du contrat de ${nom}`, -ind, "Transferts", false);
   c.precontrats.push({ pilote: o.pilote, salaire: o.salaire, fin: c.annee + o.annees, statut: o.statut, remplace });
-  poster(c, "Ressources humaines", `${nom} signe pour ${c.annee + 1}`, `Accord trouvé : ${nom} rejoindra l'écurie en ${c.annee + 1} à la place de ${identite(remplace).nom} (${m$(o.salaire)}/an jusqu'à fin ${c.annee + o.annees}).${ind ? ` Rachat de contrat payé : ${m$(ind)}.` : ""}`, { important: true });
+  const clauses = signature(c, o.pilote, rangsActuels(c)[c.ecurie]);
+  poster(c, "Ressources humaines", `${nom} signe pour ${c.annee + 1}`, `Accord trouvé : ${nom} rejoindra l'écurie en ${c.annee + 1} à la place de ${identite(remplace).nom} (${m$(o.salaire)}/an jusqu'à fin ${c.annee + o.annees}).${ind ? ` Rachat de contrat payé : ${m$(ind)}.` : ""}${clauses}`, { important: true });
 }
 
 // ——— Académie ———
