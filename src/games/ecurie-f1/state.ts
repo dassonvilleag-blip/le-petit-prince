@@ -32,6 +32,7 @@ import { BASE } from "./monde.ts";
 import { argentApresCourse, argentFinDeSaison, finDeMois, repondreSponsor, semaineArgent, sponsorsInitiaux } from "./argent.ts";
 import { initEssais, lancerEssais, revelerCaches, type Essais } from "./brouillard.ts";
 import { enquetesApresCourse, enquetesFinDeSaison, initEnquetes, penalitePoints, repondreAudit, repondreDonnees, repondreFuite, type Enquetes } from "./enquetes.ts";
+import { initMarche, marcheApresCourse, repondreTension, type Marche } from "./marche.ts";
 import { initPolitique, politiqueApresCourse, politiqueFinDeSaison, repondreReclamation, repondreVote, type Politique } from "./politique.ts";
 
 export const CLE = "ecurie-f1:carriere";
@@ -197,6 +198,8 @@ export interface Carriere {
   politique?: Politique;
   // enquêtes de la FIA (audit du plafond, espionnage)
   enquetes?: Enquetes;
+  // marché des pilotes : clauses de sortie, rivalité entre équipiers
+  marche?: Marche;
 }
 
 export interface Joueur {
@@ -283,6 +286,7 @@ export function nouvelleCarriere(ecurie: string, joueur: Joueur = JOUEUR_DEFAUT)
   initEssais(c);
   initPolitique(c);
   initEnquetes(c);
+  initMarche(c);
   messagesDeBienvenue(c);
   proposerGuide(c);
   return c;
@@ -483,6 +487,7 @@ export function agir(c: Carriere, idMessage: number, code: string): void {
   if (type === "audit") m.fait = repondreAudit(c, choix === "oui");
   if (type === "donnees") m.fait = repondreDonnees(c, id, choix);
   if (type === "fuite") m.fait = repondreFuite(c, id, choix === "oui");
+  if (type === "tension") m.fait = repondreTension(c, id, choix);
   if (!m.fait) m.fait = m.actions?.find((a) => a.code === code)?.label ?? "fait";
   sauver(c);
 }
@@ -530,6 +535,7 @@ export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, re
   revelerCaches(c);
   politiqueApresCourse(c);
   enquetesApresCourse(c);
+  marcheApresCourse(c, lignes, rangsActuels(c));
   sauver(c);
 }
 

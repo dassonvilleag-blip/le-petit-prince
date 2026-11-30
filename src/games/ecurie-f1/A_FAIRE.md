@@ -7,7 +7,7 @@
   - site `https://dassonvilleag-blip.github.io/le-petit-prince/games/ecurie-f1/`.
 - Stack : Vite 6 + TypeScript strict, Canvas 2D, aucune dépendance à l'exécution.
 - Code dans `src/games/ecurie-f1/`, page dans `games/ecurie-f1/index.html`.
-- Tests : `npm test` (node --experimental-strip-types --test), 285 tests verts.
+- Tests : `npm test` (node --experimental-strip-types --test), 289 tests verts.
 - Build : `npm run build`.
 - Pour vérifier les types du jeu sans le bruit des autres jeux :
   `npx tsc --noEmit -p . | grep ecurie-f1 | grep -v /test/`
@@ -56,6 +56,7 @@
   - Plafond : `argentFinDeSaison` → `ouvrirAudit` (plus d'amende immédiate) ; verdict après `GP_VERDICT` (6) : `sanctionPour` (mineur < 5 % : 2× le dépassement + soufflerie −10 % ; majeur : 3× + −20 % + points). Accepter l'accord ou contester (35 % allégé, sinon alourdi).
   - Sanctions : `facteurSanctionATR` (appliqué dans `semaineUsine` au joueur et aux rivaux), `penalitePoints` (soustrait dans `classementEcuries`, remis à zéro chaque saison).
   - Espionnage : `arriveeAvecDonnees` (recrue dt/aéro débauchée, 30 %) → exploiter (40 % de scandale : moitié des points + 20, 15 M$), prévenir le rival, ou détruire ; `departAvecDonnees` (25 %) → saisir la FIA (60 % prouvé) ou s'arranger.
+- `marche.ts` : marché des pilotes. `agentDe` (AGENTS_CONNUS + hachage), `soutienDe` (SOUTIENS_CONNUS + jeunes générés), `bonusNegociation`/`facteurContre` branchés dans `scoreOffre`/`repondre` (equipe.ts), `signature` dans `accepter`, `revenusSoutiens` dans `finDeMois`, `marcheApresCourse` (clauses au GP 12, tension), message `tension:*`.
 - `main.ts` : tous les écrans (~1900 lignes).
 
 ## Déjà fait (en ligne)
@@ -75,11 +76,7 @@
 - ✅ **Brouillard de performance** (fait le 27/11) : essais d'hiver à Bahreïn, hiérarchie floue qui se dissipe en 4 courses, rivaux qui cachent leur jeu. Voir `brouillard.ts`.
 - ✅ **Politique de la F1** (fait le 30/11) : Commission F1 (3 votes/saison, campagne + dettes de service), zones grises (rivaux et nous), réclamations, directives techniques, relations. Voir `politique.ts` et l'onglet Classements › Politique.
 - ✅ **Enquêtes de la FIA** (fait le 30/11) : audit du plafond l'hiver, verdict après le 6ᵉ GP (mineur/majeur, accord ou panel), rivaux audités aussi, espionnage dans les deux sens. Voir `enquetes.ts`.
-3. **Marché des pilotes enrichi :**
-   - agents durs en affaires ;
-   - clauses de performance et de sortie ;
-   - pilotes payants (soutien d'un sponsor ou d'un pays) ;
-   - rivalités entre équipiers (moral, consignes refusées).
+- ✅ **Marché des pilotes enrichi** (fait le 30/11) : agents (coriace/standard/arrangeant), pilotes payants, clauses de sortie (vedette dans une écurie hors top 4, vérifiée après le 12ᵉ GP), tension entre équipiers. Voir `marche.ts`.
 4. **Alchimie pilote–ingénieur de course :** bonus quand un duo dure, malus quand on le sépare.
 5. **Débriefing avec télémétrie :** courbes des temps au tour, comparaison des deux pilotes, usure, analyse du stratège.
 6. **Radio vivante :** pilote énervé, « Leave me alone », consigne refusée, avec des effets sur le moral et la presse.

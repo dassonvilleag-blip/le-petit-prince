@@ -5,6 +5,7 @@ import { noteCommercial } from "./staff.ts";
 import { CALENDRIER, ECONOMIE, MARQUES } from "./data.ts";
 import { plafond, primeFOM } from "./politique.ts";
 import { ouvrirAudit } from "./enquetes.ts";
+import { revenusSoutiens } from "./marche.ts";
 import { COUT_ACADEMIE, salairePilotes, salairesStaff } from "./equipe.ts";
 import type { Carriere, ContratSponsor } from "./state.ts";
 import { ajouterJours, choisir, ecrire, entre, hasard, m$, poster } from "./outils.ts";
@@ -61,6 +62,7 @@ export function finDeMois(c: Carriere, mois: string): void {
   ecrire(c, "Primes de la FOM", primeFOM(c, c.rangPrecedent) / 12, "Primes FOM", false);
   ecrire(c, "Salaires des pilotes", -masseSalarialePilotes(c) / 12, "Salaires pilotes", false);
   ecrire(c, "Salaires du staff clé", -salairesStaff(c) / 12, "Salaires staff", true);
+  revenusSoutiens(c);
   if (c.academie.length) ecrire(c, "Académie de jeunes pilotes", (-c.academie.length * COUT_ACADEMIE) / 12, "Académie", false);
   const solde = c.tresorerie - avant;
   poster(

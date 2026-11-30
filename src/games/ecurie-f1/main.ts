@@ -3,6 +3,7 @@
 // panneaux des pilotes, fil des événements) cinq fois par seconde.
 
 import { ATTRS, SPRINTS, CALENDRIER, ECURIES, ECURIE_PAR_ID, PIECES, PILOTE_PAR_ID, PROFILS, ROLES, type GrandPrix, type Piece, type Role } from "./data.ts";
+import { NOMS_AGENT, agentDe, soutienDe, texteTension } from "./marche.ts";
 import { facteurSanctionATR, penalitePoints, resumeSanctions } from "./enquetes.ts";
 import { BONUS_ZONE, COMMISSIONS, DOMAINES, PROPOSITIONS, changerAudace, domaineAudace, niveauAudace, plafond, primeFOM, texteRelation } from "./politique.ts";
 import {
@@ -693,7 +694,7 @@ function vuePilotes(c: Carriere): string {
           <small>Voiture ${siege + 1} · ${age} ans · note ${n.toFixed(1)}/20${p.potentiel > n + 0.3 ? ` · potentiel ${p.potentiel.toFixed(1)}` : ""}</small></div></header>
         <div class="ligne-moral"><span>Moral : <b>${texteMoral(p.moral)}</b></span>${barre(p.moral, 0, 100, p.moral < 35 ? "#e8312f" : p.moral < 60 ? "#f5a623" : "#3cb043")}</div>
         <p class="sous">Permis : ${pointsPermis(c, id)}/12 points de pénalité${pointsPermis(c, id) >= 8 ? " ⚠️ proche de la suspension" : ""}</p>
-        <p class="sous">Contrat : ${m$(p.contrat.salaire)}/an jusqu'à fin ${p.contrat.fin}${p.contrat.fin <= c.annee ? " · <b class='neg'>se termine cette saison</b>" : ""}${signe ? ` · remplacé en ${c.annee + 1} par ${pil(signe.pilote).nom}` : ""}</p>
+        <p class="sous">Contrat : ${m$(p.contrat.salaire)}/an jusqu'à fin ${p.contrat.fin}${p.contrat.fin <= c.annee ? " · <b class='neg'>se termine cette saison</b>" : ""}${signe ? ` · remplacé en ${c.annee + 1} par ${pil(signe.pilote).nom}` : ""}${c.marche?.clauses[id] ? " · clause de sortie (top 4 à la trêve)" : ""}${soutienDe(c, id) ? ` · apporte ${m$(soutienDe(c, id)!.montant)}/an` : ""} · ${NOMS_AGENT[agentDe(id)].toLowerCase()}</p>
         <div class="statuts">${(Object.keys(STATUTS) as Statut[]).map((s) => `<button data-statut="${s}" data-p="${id}" class="${p.contrat.statut === s ? "actif" : ""}">${STATUTS[s]}</button>`).join("")}</div>
         <ul class="attrs">${attrs}</ul>
         <button class="btn-sec" data-offre="${id}">Prolonger le contrat</button>
@@ -708,6 +709,7 @@ function vuePilotes(c: Carriere): string {
         .join("")}</div>
       ${c.reserviste && !aLaLicence(c.pilotes[c.reserviste]) ? `<p class="sous">⚠️ ${pil(c.reserviste).nom} n'a que ${pointsSL(c.pilotes[c.reserviste])}/40 points de super licence : il ne pourra pas courir.</p>` : ""}
     </section>
+    <p class="sous">Ambiance entre nos pilotes : <b>${texteTension(c)}</b>. Deux pilotes proches qui se battent en piste font monter la tension, surtout à égalité de statut.</p>
     <p class="sous">Le statut décide qui est prioritaire. Un bon pilote classé n°2 perd le moral au fil des courses. Le moral joue sur le rythme : jusqu'à 0,15 s au tour.</p>`;
 }
 
@@ -784,7 +786,7 @@ function vueMercato(c: Carriere): string {
       const e = eqDe[p.id];
       const enAttente = c.offresPilotes.some((o) => o.pilote === p.id);
       return `<tr>
-        <td><i class="trait" style="--eq:${e ? eq(e).couleur : "#555"}"></i>${ident.pays} ${ident.nom}</td>
+        <td><i class="trait" style="--eq:${e ? eq(e).couleur : "#555"}"></i>${ident.pays} ${ident.nom}${agentDe(p.id) !== "standard" ? ` <small class="disc">${NOMS_AGENT[agentDe(p.id)]}</small>` : ""}${soutienDe(c, p.id) ? ` <small class="pot" title="${soutienDe(c, p.id)!.source}">💰 ${m$(soutienDe(c, p.id)!.montant)}/an</small>` : ""}</td>
         <td class="disc">${e ? eq(e).nom : (serieDe(c, p.id) ?? "Libre")}${aLaLicence(p) ? "" : ` <small class="neg">SL ${pointsSL(p)}/40</small>`}</td>
         <td>${agePilote(c, p)}</td>
         <td>${pastilleNote(noteGlobale(p))}${agePilote(c, p) <= 24 ? `<small class="pot">pot. ${potentielEstime(c, p).texte}</small>` : ""}</td>
