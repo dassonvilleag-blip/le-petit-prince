@@ -33,6 +33,7 @@ import { argentApresCourse, argentFinDeSaison, finDeMois, repondreSponsor, semai
 import { initEssais, lancerEssais, revelerCaches, type Essais } from "./brouillard.ts";
 import { enquetesApresCourse, enquetesFinDeSaison, initEnquetes, penalitePoints, repondreAudit, repondreDonnees, repondreFuite, type Enquetes } from "./enquetes.ts";
 import { alchimieApresCourse, initAlchimie, type Alchimie } from "./alchimie.ts";
+import type { Telemetrie } from "./telemetrie.ts";
 import { initMarche, marcheApresCourse, repondreTension, type Marche } from "./marche.ts";
 import { initPolitique, politiqueApresCourse, politiqueFinDeSaison, repondreReclamation, repondreVote, type Politique } from "./politique.ts";
 
@@ -203,6 +204,8 @@ export interface Carriere {
   marche?: Marche;
   // complicité pilote – ingénieur de course
   alchimie?: Alchimie;
+  // télémétrie du dernier Grand Prix
+  telemetrie?: Telemetrie;
 }
 
 export interface Joueur {

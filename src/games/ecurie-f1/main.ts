@@ -3,6 +3,7 @@
 // panneaux des pilotes, fil des événements) cinq fois par seconde.
 
 import { ATTRS, SPRINTS, CALENDRIER, ECURIES, ECURIE_PAR_ID, PIECES, PILOTE_PAR_ID, PROFILS, ROLES, type GrandPrix, type Piece, type Role } from "./data.ts";
+import { analyse, extraireTelemetrie, relais, svgTelemetrie } from "./telemetrie.ts";
 import { effetAlchimie, texteAlchimie } from "./alchimie.ts";
 import { NOMS_AGENT, agentDe, soutienDe, texteTension } from "./marche.ts";
 import { facteurSanctionATR, penalitePoints, resumeSanctions } from "./enquetes.ts";
@@ -238,7 +239,7 @@ function ecranChoixEcurie(): void {
 
 type Section = "accueil" | "messages" | "ecurie" | "usine" | "finances" | "classements";
 let section: Section = "accueil";
-let onglet: "pilotes" | "ecuries" | "calendrier" | "historique" | "paddock" | "politique" | "jeunes" = "pilotes";
+let onglet: "pilotes" | "ecuries" | "calendrier" | "historique" | "paddock" | "politique" | "telemetrie" | "jeunes" = "pilotes";
 let messageOuvert: number | null = null;
 let pieceOuverte: Piece | null = null;
 let toast = "";
@@ -634,6 +635,8 @@ function vueClassements(c: Carriere): string {
               ? paddock(c)
               : onglet === "politique"
                 ? vuePolitique(c)
+                : onglet === "telemetrie"
+                  ? c.telemetrie ? vueTelemetrie(c) : `<p class="vide">La télémétrie sera disponible après le premier Grand Prix.</p>`
                 : seriesJeunes(c);
   return `
     <nav class="onglets">
@@ -643,6 +646,7 @@ function vueClassements(c: Carriere): string {
       <button data-o="historique" class="${onglet === "historique" ? "actif" : ""}">Historique</button>
       <button data-o="paddock" class="${onglet === "paddock" ? "actif" : ""}">Paddock</button>
       <button data-o="politique" class="${onglet === "politique" ? "actif" : ""}">Politique</button>
+      <button data-o="telemetrie" class="${onglet === "telemetrie" ? "actif" : ""}">Télémétrie</button>
       <button data-o="jeunes" class="${onglet === "jeunes" ? "actif" : ""}">F2 / F3</button>
     </nav>
     <div class="tableau">${tableau}</div>`;
@@ -945,6 +949,19 @@ function seriesJeunes(c: Carriere): string {
       .join("");
     return `<h3 class="titre-serie">${x}</h3><table><thead><tr><th>#</th><th>Pilote</th><th class="disc">Âge</th><th>Vict.</th><th>Pts</th></tr></thead><tbody>${lignes}</tbody></table>`;
   }).join("") + `<p class="sous">🎓 : pilote de notre académie.</p>`;
+}
+
+function vueTelemetrie(c: Carriere): string {
+  const t = c.telemetrie!;
+  const couleurs = [eq(c.ecurie).couleur, eq(c.ecurie).lisere];
+  const nous = mesPilotes(c);
+  const couleur = (id: string) => (nous.includes(id) ? couleurs[t.traces.filter((p) => p.nous).findIndex((p) => p.id === id)] ?? couleurs[0] : "#888");
+  const usure = t.traces.filter((p) => p.nous).map((p) => `<li><b>${pil(p.id).code}</b> : ${p.arrets.length} arrêt${p.arrets.length > 1 ? "s" : ""}${p.arrets.length ? ` (tour${p.arrets.length > 1 ? "s" : ""} ${p.arrets.join(", ")})` : ""} · relais ${relais(p).map((r) => `${r.gomme} ${r.fin - r.debut + 1} t.`).join(" → ")}${p.abandon ? ` · abandon (${p.abandon})` : ""}</li>`).join("");
+  return `<section class="panneau"><h3>Télémétrie <small>${t.gp} · temps au tour</small></h3>
+      ${svgTelemetrie(t, couleur, (id) => pil(id).code)}
+      <ul class="simple">${usure}</ul>
+    </section>
+    <section class="panneau"><h3>L'analyse du stratège</h3><ul class="simple">${analyse(t, (id) => pil(id).nom).map((x) => `<li>${x}</li>`).join("")}</ul></section>`;
 }
 
 function vuePolitique(c: Carriere): string {
@@ -1698,6 +1715,7 @@ function ecranCourse(sprint = false): void {
       w.gommes = {};
       return ecranResultats(w.gp, lignes, w.qualif[0].pilote, record, true);
     }
+    c.telemetrie = extraireTelemetrie(course, mesPilotes(c));
     enregistrerCourse(c, lignes, w.qualifBrut?.[0]?.pilote ?? w.qualif[0].pilote, course.record?.pilote ?? null, w.sprintLignes, changementsMoteur(c, w.moteurs ?? {}));
     we = null;
     ecranResultats(w.gp, lignes, w.qualif[0].pilote, record);
@@ -1734,6 +1752,7 @@ function ecranResultats(gp: GrandPrix, lignes: Ligne[], pole: string, record: { 
       </div>
       <p class="sous">Pole : ${pil(pole).nom}${record ? ` · Meilleur tour : ${pil(record.pilote).nom} en ${formatTour(record.temps)}` : ""}</p>
       <div class="tableau"><table><thead><tr><th>#</th><th>Pilote</th><th class="disc">Écurie</th><th>Écart</th><th>Pts</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${sprint || !c.telemetrie ? "" : vueTelemetrie(c)}
       <button class="btn-go" data-act="qg">${sprint ? "Vers la course du dimanche ▶" : "Conférence de presse ▶"}</button>
     </section>`;
   app.querySelector('[data-act="qg"]')!.addEventListener("click", () => (sprint ? ecranGrille() : (delegue(c, "presse") ? ecranQG("accueil") : ecranPresse("Conférence d'après-course", questionsApresGP(c, lignes), () => ecranQG("accueil")))));

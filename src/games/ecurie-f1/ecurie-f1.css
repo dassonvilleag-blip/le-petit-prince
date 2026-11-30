@@ -1689,3 +1689,8 @@ label.el1 {
 small.neg {
   color: #ff8a80;
 }
+
+/* télémétrie */
+svg.telemetrie { width: 100%; height: auto; display: block; color: inherit; }
+.legende-telem { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.8rem; opacity: 0.85; margin: 0.3rem 0 0.6rem; }
+.legende-telem i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 0.35rem; vertical-align: middle; }
