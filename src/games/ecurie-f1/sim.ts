@@ -106,6 +106,7 @@ export interface Voiture {
   debut: number;
   fin: number;
   passages: number[]; // heure de passage à la ligne, index = tours terminés
+  journal?: { u: number; g: Gomme; s: boolean; sc: boolean }[]; // télémétrie : usure, gomme, arrêt, neutralisation à chaque tour
   gomme: Gomme;
   usure: number; // 0 = neuf, 1 = à bout
   gommesSeches: Gomme[];
@@ -486,6 +487,7 @@ function passerLaLigne(c: Course, v: Voiture): void {
   const gp = c.gp;
   v.tour++;
   v.passages.push(c.horloge);
+  (v.journal ??= []).push({ u: v.usure, g: v.gomme, s: v.auStand, sc: !!c.sc });
   const temps = c.horloge - v.debut;
   v.dernierTour = temps;
   if (!v.auStand && !c.sc && v.tour > 1 && temps < v.meilleurTour) {
