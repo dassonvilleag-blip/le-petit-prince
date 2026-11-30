@@ -118,6 +118,7 @@ export interface Voiture {
   mode: Mode;
   demandeStand: Gomme | null;
   auStand: boolean; // le tour en cours comprend un arrêt
+  perteStand?: number; // secondes perdues par cet arrêt (pour la mise en scène)
   arrets: number;
   abandonA: number | null; // heure prévue de l'abandon pendant le tour
   raison: string;
@@ -417,6 +418,7 @@ function calculerTour(c: Course, v: Voiture, depart: number): void {
     if (c.sc?.type === "SC") stand *= 0.5;
     else if (c.sc?.type === "VSC") stand *= 0.6;
   }
+  v.perteStand = stand;
 
   const devant = premier ? null : voitureDevant(c, v);
   let fin: number;
@@ -541,8 +543,7 @@ function passerLaLigne(c: Course, v: Voiture): void {
     v.arrets++;
     v.auStand = true;
     if (SECS.includes(v.gomme) && !v.gommesSeches.includes(v.gomme)) v.gommesSeches.push(v.gomme);
-    if (v.joueur || positionDe(c, v) <= 5)
-      evt(c, `🔧 ${code(v.pilote)} au stand : ${GOMMES[ancienne].nom} → ${GOMMES[v.gomme].nom}`, "stand", v.joueur);
+    evt(c, `🔧 ${code(v.pilote)} au stand : ${GOMMES[ancienne].nom} → ${GOMMES[v.gomme].nom}`, "stand", v.joueur);
   }
 
   // consigne d'équipe : le coéquipier juste derrière (moins de 2 s) passe
