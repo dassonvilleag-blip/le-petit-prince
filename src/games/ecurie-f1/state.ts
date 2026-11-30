@@ -35,6 +35,7 @@ import { enquetesApresCourse, enquetesFinDeSaison, initEnquetes, penalitePoints,
 import { alchimieApresCourse, initAlchimie, type Alchimie } from "./alchimie.ts";
 import type { Telemetrie } from "./telemetrie.ts";
 import { radioApresCourse, repondreRefus } from "./radio.ts";
+import { appliquerPaddock, initPaddock, paddockFinDeSaison, type Paddock } from "./paddock.ts";
 import { initMarche, marcheApresCourse, repondreTension, type Marche } from "./marche.ts";
 import { initPolitique, politiqueApresCourse, politiqueFinDeSaison, repondreReclamation, repondreVote, type Politique } from "./politique.ts";
 
@@ -207,6 +208,8 @@ export interface Carriere {
   alchimie?: Alchimie;
   // télémétrie du dernier Grand Prix
   telemetrie?: Telemetrie;
+  // paddock vivant : rachats, motoristes, reconversions
+  paddock?: Paddock;
 }
 
 export interface Joueur {
@@ -223,6 +226,7 @@ function rangsInitiaux(): Record<string, number> {
 }
 
 export function nouvelleCarriere(ecurie: string, joueur: Joueur = JOUEUR_DEFAUT): Carriere {
+  appliquerPaddock(); // repartir du monde de base (écuries, patrons, tailles)
   const rangs = rangsInitiaux();
   const eco = ECONOMIE[ecurie];
   const c: Carriere = {
@@ -295,6 +299,7 @@ export function nouvelleCarriere(ecurie: string, joueur: Joueur = JOUEUR_DEFAUT)
   initEnquetes(c);
   initMarche(c);
   initAlchimie(c);
+  initPaddock(c);
   messagesDeBienvenue(c);
   proposerGuide(c);
   return c;
@@ -342,6 +347,8 @@ export function charger(): Carriere | null {
     const c = JSON.parse(brut) as Carriere | (Omit<Carriere, "v"> & { v: 1 });
     if (!ECURIES.some((e) => e.id === c.ecurie)) return null;
     if (c.v === 2) {
+      initPaddock(c);
+      appliquerPaddock(c);
       if (!c.pilotes) {
         // sauvegarde de l'étape A : on ajoute le personnel
         Object.assign(c, { offresPilotes: [], precontrats: [], academie: [], alerteContrats: false, marcheStaff: [], staff: {} });
@@ -658,6 +665,7 @@ export function saisonSuivante(c: Carriere): void {
   c.tentatives = [];
   c.date = `${c.annee}-01-12`;
   initEssais(c); // nouveau brouillard de pré-saison : hiérarchie à redécouvrir
+  paddockFinDeSaison(c, c.rangsPrecedents); // rachats, motoristes, reconversions
   poster(c, "Direction technique", grandReglement ? `Nouveau règlement technique ${c.annee}` : `La voiture ${c.annee} est prête`, grandReglement ? `La FIA a changé le règlement : toutes les voitures repartent presque de zéro, la hiérarchie peut être bouleversée. Le travail fait en avance compte double. ${texteVoiture}` : `Les écarts se resserrent avec la nouvelle voiture, comme chaque hiver. ${texteVoiture}`, { important: true });
   if (reglesNouvelles.length) poster(c, "FIA", `Le règlement ${c.annee}`, `Décisions de la Commission F1 qui entrent en vigueur :\n${reglesNouvelles.map((l) => `• ${l}`).join("\n")}`, { important: true });
   if (mercato.length) poster(c, "Ressources humaines", `L'équipe ${c.annee}`, mercato.join("\n"), { important: true });

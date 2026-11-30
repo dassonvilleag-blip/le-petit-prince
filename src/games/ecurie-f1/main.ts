@@ -4,6 +4,7 @@
 
 import { ATTRS, SPRINTS, CALENDRIER, ECURIES, ECURIE_PAR_ID, PIECES, PILOTE_PAR_ID, PROFILS, ROLES, type GrandPrix, type Piece, type Role } from "./data.ts";
 import { texteTemperament } from "./radio.ts";
+import { appliquerPaddock, exNom, lignesMotoristes } from "./paddock.ts";
 import { analyse, extraireTelemetrie, relais, svgTelemetrie } from "./telemetrie.ts";
 import { effetAlchimie, texteAlchimie } from "./alchimie.ts";
 import { NOMS_AGENT, agentDe, soutienDe, texteTension } from "./marche.ts";
@@ -186,6 +187,7 @@ function attentes(p: ProfilEcurie): string {
 }
 
 function ecranChoixEcurie(): void {
+  appliquerPaddock(); // le choix se fait sur le monde de base
   let joueur = { nom: "", pays: "🇫🇷" };
   try {
     joueur = { ...joueur, ...JSON.parse(localStorage.getItem(CLE_JOUEUR) ?? "{}") };
@@ -1015,13 +1017,15 @@ function paddock(c: Carriere): string {
     const tp = c.directeurs[e.id]?.nom ?? p.tp;
     const moi = e.id === c.ecurie && !c.licencie;
     const dt = moi ? c.staff.dt?.nom : c.staffRivaux[e.id]?.dt?.nom;
-    return `<tr class="${moi ? "moi" : ""}"><td><i class="pastille-eq" style="background:${e.couleur}"></i>${e.nom}</td>
+    return `<tr class="${moi ? "moi" : ""}"><td><i class="pastille-eq" style="background:${e.couleur}"></i>${e.nom}${exNom(c, e.id) ? `<small class="disc">ex-${exNom(c, e.id)}</small>` : ""}</td>
       <td data-l="Patron">${p.patron}<small class="disc">${p.titrePatron}</small></td>
       <td data-l="Team principal">${moi ? `${c.joueur.pays} <b>${c.joueur.nom}</b> (toi)` : tp}${p.pdg && p.pdg !== tp ? `<small class="disc">sous ${p.pdg}</small>` : ""}</td>
       <td class="disc" data-l="Dir. technique">${dt ?? "—"}</td><td class="disc" data-l="Moteur">${e.moteur}</td></tr>`;
   }).join("");
   return `<table class="paddock"><thead><tr><th>Écurie</th><th>Patron</th><th>Team principal</th><th class="disc">Dir. technique</th><th class="disc">Moteur</th></tr></thead><tbody>${lignes}</tbody></table>
-    <p class="sous">${c.tpLibres.length ? `Sans poste : ${c.tpLibres.join(", ")}.` : ""} Base de données : ${c.base}.</p>`;
+    <p class="sous">${c.tpLibres.length ? `Sans poste : ${c.tpLibres.join(", ")}.` : ""} Base de données : ${c.base}.</p>
+    <section class="panneau"><h3>Motoristes</h3><ul class="simple">${lignesMotoristes(c).map((x) => `<li>${x}</li>`).join("")}</ul></section>
+    ${c.paddock?.chronique.length ? `<section class="panneau"><h3>Chronique du paddock</h3><ul class="simple">${c.paddock.chronique.slice(0, 15).map((h) => `<li><b>${h.annee}</b> · ${h.texte}</li>`).join("")}</ul></section>` : ""}`;
 }
 
 function historique(c: Carriere): string {
