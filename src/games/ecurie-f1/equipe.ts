@@ -20,6 +20,7 @@ import {
 import type { AttrCourse } from "./sim.ts";
 import { rangsActuels, type Carriere } from "./state.ts";
 import { effetAlchimie } from "./alchimie.ts";
+import { caractere } from "./radio.ts";
 import { agentDe, bonusNegociation, facteurContre, signature } from "./marche.ts";
 import { STAFF_REEL, type StaffReel } from "./monde.ts";
 import { noteRival } from "./staff.ts";
@@ -224,6 +225,7 @@ export function attrsCourse(c: Carriere, id: string): AttrCourse {
     regularite: a.regularite * 5,
     bonus,
     moteur: risqueMoteur(unite(c, id)),
+    caractere: caractere(c, id),
   };
 }
 

@@ -3,6 +3,7 @@
 // panneaux des pilotes, fil des événements) cinq fois par seconde.
 
 import { ATTRS, SPRINTS, CALENDRIER, ECURIES, ECURIE_PAR_ID, PIECES, PILOTE_PAR_ID, PROFILS, ROLES, type GrandPrix, type Piece, type Role } from "./data.ts";
+import { texteTemperament } from "./radio.ts";
 import { analyse, extraireTelemetrie, relais, svgTelemetrie } from "./telemetrie.ts";
 import { effetAlchimie, texteAlchimie } from "./alchimie.ts";
 import { NOMS_AGENT, agentDe, soutienDe, texteTension } from "./marche.ts";
@@ -698,7 +699,7 @@ function vuePilotes(c: Carriere): string {
         <header><span class="num">${ident.numero}</span><div><b>${ident.pays} ${ident.nom}</b>
           <small>Voiture ${siege + 1} · ${age} ans · note ${n.toFixed(1)}/20${p.potentiel > n + 0.3 ? ` · potentiel ${p.potentiel.toFixed(1)}` : ""}</small></div></header>
         <div class="ligne-moral"><span>Moral : <b>${texteMoral(p.moral)}</b></span>${barre(p.moral, 0, 100, p.moral < 35 ? "#e8312f" : p.moral < 60 ? "#f5a623" : "#3cb043")}</div>
-        <p class="sous">Ingénieur : ${texteAlchimie(c, id)}${effetAlchimie(c, id) ? ` (${effetAlchimie(c, id) > 0 ? "+" : "−"}${Math.abs(effetAlchimie(c, id)).toFixed(2).replace(".", ",")} s/tour)` : ""}</p>
+        <p class="sous">Tempérament : ${texteTemperament(id)} · Ingénieur : ${texteAlchimie(c, id)}${effetAlchimie(c, id) ? ` (${effetAlchimie(c, id) > 0 ? "+" : "−"}${Math.abs(effetAlchimie(c, id)).toFixed(2).replace(".", ",")} s/tour)` : ""}</p>
         <p class="sous">Permis : ${pointsPermis(c, id)}/12 points de pénalité${pointsPermis(c, id) >= 8 ? " ⚠️ proche de la suspension" : ""}</p>
         <p class="sous">Contrat : ${m$(p.contrat.salaire)}/an jusqu'à fin ${p.contrat.fin}${p.contrat.fin <= c.annee ? " · <b class='neg'>se termine cette saison</b>" : ""}${signe ? ` · remplacé en ${c.annee + 1} par ${pil(signe.pilote).nom}` : ""}${c.marche?.clauses[id] ? " · clause de sortie (top 4 à la trêve)" : ""}${soutienDe(c, id) ? ` · apporte ${m$(soutienDe(c, id)!.montant)}/an` : ""} · ${NOMS_AGENT[agentDe(id)].toLowerCase()}</p>
         <div class="statuts">${(Object.keys(STATUTS) as Statut[]).map((s) => `<button data-statut="${s}" data-p="${id}" class="${p.contrat.statut === s ? "actif" : ""}">${STATUTS[s]}</button>`).join("")}</div>
