@@ -33,7 +33,8 @@ import {
   type Mode,
   type OptionsCourse,
 } from "./sim.ts";
-import { pointA, trace } from "./circuits.ts";
+import { trace } from "./circuits.ts";
+import { dessinerCourse, nouvelleScene, type Camera } from "./rendu-piste.ts";
 import {
   agir,
   auWeekEnd,
@@ -1461,8 +1462,9 @@ function ecranGrille(): void {
 
 // ——— Course ———
 
-const VITESSES = [0, 1, 2, 4, 10];
-const SEC_PAR_TOUR: Record<number, number> = { 1: 4, 2: 2, 4: 1, 10: 0.4 };
+// 0.1 = « Direct » : la course se regarde comme à la télé (caméras TV/hélico).
+const VITESSES = [0, 0.1, 1, 2, 4, 10];
+const SEC_PAR_TOUR: Record<number, number> = { 0.1: 30, 1: 4, 2: 2, 4: 1, 10: 0.4 };
 
 function ecranCourse(sprint = false): void {
   const c = carriere!;
@@ -1471,7 +1473,8 @@ function ecranCourse(sprint = false): void {
   const gpCourse = sprint ? { ...w.gp, tours: Math.ceil(w.gp.tours / 3) } : w.gp;
   const course = creerCourse(gpCourse, w.qualif.map((q) => q.pilote), miens, w.gommes, w.meteo, graineGP(c, sprint ? 4 : 3), { ...w.opts, sprint });
   const tr = trace(w.gp.id);
-  let vitesse = 1;
+  let vitesse = 0.1;
+  let reprise = 0.1; // vitesse à reprendre après une pause safety car
   let vu = 0; // événements déjà traités
   let dernierMaj = 0;
 
@@ -1482,7 +1485,8 @@ function ecranCourse(sprint = false): void {
         <span class="bc-tour" id="c-tour"></span>
         <span id="c-meteo"></span>
         <span class="bc-drapeau" id="c-drapeau"></span>
-        <span class="vitesses">${VITESSES.map((v) => `<button data-v="${v}">${v === 0 ? "⏸" : `×${v}`}</button>`).join("")}<button data-v="fin" title="L'ingénieur finit la course">⏭</button></span>
+        <button class="btn-cam" id="camera"></button>
+        <span class="vitesses">${VITESSES.map((v) => `<button data-v="${v}"${v === 0.1 ? ' title="Vitesse réelle de retransmission, pour les caméras TV et hélico"' : ""}>${v === 0 ? "⏸" : v === 0.1 ? "🎥 Direct" : `×${v}`}</button>`).join("")}<button data-v="fin" title="L'ingénieur finit la course">⏭</button></span>
       </header>
       <div class="col-piste">
         <div class="zone-piste"><canvas id="piste"></canvas><div class="alerte-sc" id="alerte" hidden></div></div>
@@ -1560,7 +1564,7 @@ function ecranCourse(sprint = false): void {
   );
   alerte.addEventListener("click", () => {
     alerte.hidden = true;
-    vitesse = 1;
+    vitesse = reprise;
     majVitesse();
   });
 
@@ -1609,7 +1613,7 @@ function ecranCourse(sprint = false): void {
         const e = eq(v.ecurie);
         const moi = v.joueur ? " moi" : "";
         const etat = v.auStand ? '<span class="pit">PIT</span>' : pastille(v.gomme);
-        return `<li class="${moi}${v.abandon ? " ab" : ""}"><span class="pos">${v.abandon ? "–" : i + 1}</span><i class="trait" style="--eq:${e.couleur}"></i><span class="code">${p.code}</span><span class="ecart">${ecartAuLeader(course, v, leader)}</span>${v.abandon ? "" : etat}</li>`;
+        return `<li data-p="${v.pilote}" class="${moi}${v.abandon ? " ab" : ""}${v.pilote === suivie ? " suivie" : ""}"><span class="pos">${v.abandon ? "–" : i + 1}</span><i class="trait" style="--eq:${e.couleur}"></i><span class="code">${p.code}</span><span class="ecart">${ecartAuLeader(course, v, leader)}</span>${v.abandon ? "" : etat}</li>`;
       })
       .join("");
     const fil = course.evenements.slice(-30).reverse();
@@ -1619,7 +1623,29 @@ function ecranCourse(sprint = false): void {
     majPanneaux();
   }
 
-  function dessiner(): void {
+  const scene = nouvelleScene();
+  let camera: Camera = (localStorage.getItem("ecurie-f1-camera") as Camera) || "tv";
+  let suivie = miens[0];
+  const NOMS_CAM: Record<Camera, string> = { tv: "🎥 Caméra TV", helico: "🚁 Hélico", circuit: "🗺️ Circuit" };
+  const btnCam = app.querySelector<HTMLButtonElement>("#camera")!;
+  btnCam.textContent = NOMS_CAM[camera];
+  btnCam.addEventListener("click", () => {
+    camera = camera === "tv" ? "helico" : camera === "helico" ? "circuit" : "tv";
+    localStorage.setItem("ecurie-f1-camera", camera);
+    btnCam.textContent = NOMS_CAM[camera];
+  });
+  app.querySelector("#live")!.addEventListener("click", (ev) => {
+    const li = (ev.target as HTMLElement).closest<HTMLElement>("li[data-p]");
+    if (!li) return;
+    suivie = li.dataset.p!;
+    if (camera === "circuit") {
+      camera = "tv";
+      btnCam.textContent = NOMS_CAM[camera];
+    }
+    majInfos();
+  });
+
+  function dessiner(dt: number): void {
     const dpr = window.devicePixelRatio || 1;
     const lw = canvas.clientWidth;
     const lh = canvas.clientHeight;
@@ -1627,71 +1653,22 @@ function ecranCourse(sprint = false): void {
       canvas.width = Math.round(lw * dpr);
       canvas.height = Math.round(lh * dpr);
     }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const mouille = (course.meteo[Math.min(course.gp.tours, course.tourLeader + 1)] ?? 0) > 0;
-    ctx.fillStyle = mouille ? "#1d3a2c" : "#24492f";
-    ctx.fillRect(0, 0, lw, lh);
-    const s = (Math.min(lw, lh) / 100) * 0.92;
-    const ox = (lw - 100 * s) / 2;
-    const oy = (lh - 100 * s) / 2;
-    const X = (x: number) => ox + x * s;
-    const Y = (y: number) => oy + y * s;
-
-    ctx.lineJoin = "round";
-    ctx.lineCap = "round";
-    ctx.beginPath();
-    tr.pts.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))));
-    ctx.strokeStyle = "#e9e9ee";
-    ctx.lineWidth = s * 3.2;
-    ctx.stroke();
-    ctx.strokeStyle = mouille ? "#2c3440" : "#3b3d48";
-    ctx.lineWidth = s * 2.5;
-    ctx.stroke();
-
-    // ligne de départ en damier
-    const d0 = pointA(tr, 0);
-    ctx.save();
-    ctx.translate(X(d0.x), Y(d0.y));
-    ctx.rotate(d0.angle);
-    const c4 = s * 0.85;
-    for (let i = -2; i < 2; i++)
-      for (let j = 0; j < 2; j++) {
-        ctx.fillStyle = (i + j) % 2 ? "#fff" : "#111";
-        ctx.fillRect(j * c4 - c4, i * c4, c4, c4);
-      }
-    ctx.restore();
-
-    const enPiste = course.voitures.filter((v) => !v.abandon && v.arrivee === null).sort((a, b) => Number(a.joueur) - Number(b.joueur));
-    for (const v of enPiste) {
-      const f = progression(v, course.horloge);
-      const p = pointA(tr, f);
-      let x = X(p.x);
-      let y = Y(p.y);
-      if (v.auStand && (f < 0.06 || f > 0.94)) {
-        x += Math.cos(p.angle + Math.PI / 2) * s * 3;
-        y += Math.sin(p.angle + Math.PI / 2) * s * 3;
-      }
-      const e = eq(v.ecurie);
-      const r = v.joueur ? s * 1.9 : s * 1.35;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fillStyle = e.couleur;
-      ctx.fill();
-      ctx.lineWidth = v.joueur ? 2.5 : 1.5;
-      ctx.strokeStyle = v.joueur ? "#fff" : e.lisere;
-      ctx.stroke();
-      if (v.joueur) {
-        const txt = pil(v.pilote).code;
-        ctx.font = `700 ${Math.max(10, s * 2.6)}px "Titillium Web", sans-serif`;
-        const tw = ctx.measureText(txt).width;
-        ctx.fillStyle = "rgba(0,0,0,.75)";
-        ctx.fillRect(x - tw / 2 - 4, y - r - s * 3.6 - 2, tw + 8, s * 3 + 4);
-        ctx.fillStyle = "#fff";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(txt, x, y - r - s * 2.1);
-      }
-    }
+    const n = Math.min(course.gp.tours, course.tourLeader + 1);
+    const m = course.meteo[n] ?? 0;
+    const sv = voiture(suivie);
+    if (sv && (sv.abandon || sv.arrivee !== null)) suivie = classementLive(course).find((v) => !v.abandon && v.arrivee === null)?.pilote ?? suivie;
+    const autos = course.voitures
+      .filter((v) => !v.abandon && v.arrivee === null)
+      .map((v) => {
+        const e = eq(v.ecurie);
+        const f = progression(v, course.horloge);
+        return { id: v.pilote, f, couleur: e.couleur, lisere: e.lisere, gomme: GOMMES[v.gomme].couleur, joueur: v.joueur, stand: v.auStand && (f < 0.06 || f > 0.94), code: pil(v.pilote).code };
+      });
+    // au-delà du direct, les voitures vont trop vite pour une caméra embarquée
+    const vueCam: Camera = vitesse >= 1 ? "circuit" : camera;
+    btnCam.classList.toggle("auto", vueCam !== camera);
+    btnCam.title = vueCam !== camera ? "En accéléré, vue circuit automatique : repasse en 🎥 Direct pour la caméra" : "Changer de caméra";
+    dessinerCourse(ctx, lw, lh, dpr, tr, autos, { camera: vueCam, cible: suivie, mouille: m > 0, pluieForte: m === 2 }, scene, dt);
   }
 
   let avant = performance.now();
@@ -1704,14 +1681,15 @@ function ecranCourse(sprint = false): void {
     for (; vu < course.evenements.length; vu++) {
       const ev = course.evenements[vu];
       if (ev.type === "sc" && (ev.texte.includes("SAFETY") || ev.texte.includes("virtuelle"))) {
+        if (vitesse) reprise = vitesse;
         vitesse = 0;
         majVitesse();
-        alerte.innerHTML = `<b>${ev.texte}</b><span>Un arrêt au stand coûte moins cher maintenant. Choisis tes pneus (Box), puis touche ici ou ×1 pour reprendre</span>`;
+        alerte.innerHTML = `<b>${ev.texte}</b><span>Un arrêt au stand coûte moins cher maintenant. Choisis tes pneus (Box), puis touche ici pour reprendre</span>`;
         alerte.hidden = false;
         majInfos();
       }
     }
-    dessiner();
+    dessiner(dt);
     if (maintenant - dernierMaj > 200) {
       dernierMaj = maintenant;
       majInfos();

@@ -1,0 +1,441 @@
+// Écurie F1 — rendu de la course façon retransmission.
+// Vraies voitures vues du dessus (une seule image blanche, peinte aux couleurs
+// de chaque écurie), piste texturée (bitume, herbe, graviers, vibreurs), trois
+// caméras : circuit entier, hélico, TV qui suit une voiture, plus une mini-carte.
+// La simulation ne connaît pas la position latérale des voitures : on la met en
+// scène (une voiture qui en rattrape une autre se décale pour la doubler).
+
+import { pointA, type Trace } from "./circuits.ts";
+
+export type Camera = "circuit" | "helico" | "tv";
+export interface VoitureRendu {
+  id: string;
+  f: number; // fraction du tour
+  couleur: string;
+  lisere: string;
+  gomme: string; // couleur du composé
+  joueur: boolean;
+  stand: boolean;
+  code: string;
+}
+export interface Vue {
+  camera: Camera;
+  cible: string; // voiture suivie
+  mouille: boolean;
+  pluieForte: boolean;
+}
+
+const BASE = `${import.meta.env.BASE_URL}ecurie-f1/`;
+function charger(n: string): HTMLImageElement {
+  const i = new Image();
+  i.src = BASE + n;
+  return i;
+}
+const IMG = { voiture: charger("voiture.webp"), bitume: charger("bitume.webp"), herbe: charger("herbe.webp"), gravier: charger("gravier.webp") };
+const pret = (i: HTMLImageElement) => i.complete && i.naturalWidth > 0;
+
+// ——— Livrées ———
+
+const livrees = new Map<string, HTMLCanvasElement>();
+function hex(h: string): [number, number, number] {
+  return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number];
+}
+function livree(couleur: string, lisere: string): HTMLCanvasElement | null {
+  const cle = couleur + lisere;
+  const deja = livrees.get(cle);
+  if (deja) return deja;
+  if (!pret(IMG.voiture)) return null;
+  const w = IMG.voiture.naturalWidth;
+  const h = IMG.voiture.naturalHeight;
+  const cv = document.createElement("canvas");
+  cv.width = w;
+  cv.height = h;
+  const x = cv.getContext("2d")!;
+  x.drawImage(IMG.voiture, 0, 0);
+  const d = x.getImageData(0, 0, w, h);
+  const p = d.data;
+  const c1 = hex(couleur);
+  const c2 = hex(lisere);
+  for (let y = 0; y < h; y++) {
+    const c = y < 0.15 * h || y > 0.87 * h ? c2 : c1; // ailerons au liseré
+    for (let i = y * w * 4, fin = i + w * 4; i < fin; i += 4) {
+      if (!p[i + 3]) continue;
+      const mx = Math.max(p[i], p[i + 1], p[i + 2]);
+      const mn = Math.min(p[i], p[i + 1], p[i + 2]);
+      const l = mx / 255;
+      if ((mx - mn) / 255 >= 0.15) continue;
+      const m = Math.max(0, Math.min(1, (l - 0.55) / 0.25));
+      if (!m) continue;
+      for (let k = 0; k < 3; k++) p[i + k] = p[i + k] * (1 - m) + Math.min(255, c[k] * (0.35 + 0.75 * l)) * m;
+    }
+  }
+  x.putImageData(d, 0, 0);
+  livrees.set(cle, cv);
+  return cv;
+}
+
+// Flancs des pneus (repère de l'image : 0-1), pour la couleur du composé.
+const PNEUS: [number, number, number, number][] = [
+  [0.0, 0.14, 0.19, 0.27],
+  [0.81, 0.14, 1.0, 0.27],
+  [0.0, 0.745, 0.245, 0.87],
+  [0.755, 0.745, 1.0, 0.87],
+];
+
+// ——— Géométrie de la piste ———
+
+interface Geo {
+  tr: Trace; // tracé lissé
+  long: number; // longueur du tour (unités du repère 0-100)
+  virage: boolean[]; // le point i est-il dans un virage ?
+  sens: number[]; // sens du virage (+1 / -1)
+  normales: [number, number][];
+}
+const geos = new WeakMap<Trace, Geo>();
+
+// Le tracé d'origine est une ligne brisée (un point tous les ~2 unités) : de
+// près, les virages feraient des angles. On le lisse (Catmull-Rom).
+function lisser(src: Trace): Trace {
+  const P = src.pts.slice(0, -1);
+  const n = P.length;
+  const pts: [number, number][] = [];
+  for (let i = 0; i < n; i++) {
+    const [a, b, c, d] = [P[(i - 1 + n) % n], P[i], P[(i + 1) % n], P[(i + 2) % n]];
+    for (let k = 0; k < 4; k++) {
+      const s = k / 4;
+      const s2 = s * s;
+      const s3 = s2 * s;
+      const f = (j: 0 | 1) => 0.5 * (2 * b[j] + (-a[j] + c[j]) * s + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * s2 + (-a[j] + 3 * b[j] - 3 * c[j] + d[j]) * s3);
+      pts.push([f(0), f(1)]);
+    }
+  }
+  pts.push(pts[0]);
+  const cumul = [0];
+  for (let i = 1; i < pts.length; i++) cumul.push(cumul[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const tot = cumul[cumul.length - 1];
+  return { pts, cumul: cumul.map((x) => x / tot) };
+}
+
+function geo(src: Trace): Geo {
+  const deja = geos.get(src);
+  if (deja) return deja;
+  const tr = lisser(src);
+  const n = tr.pts.length;
+  let long = 0;
+  for (let i = 1; i < n; i++) long += Math.hypot(tr.pts[i][0] - tr.pts[i - 1][0], tr.pts[i][1] - tr.pts[i - 1][1]);
+  const normales: [number, number][] = [];
+  const virage: boolean[] = [];
+  const sens: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const f = tr.cumul[i];
+    const e = 1.2 / long;
+    const a = pointA(tr, f - e);
+    const b = pointA(tr, f + e);
+    const ang = Math.atan2(b.y - a.y, b.x - a.x);
+    normales.push([-Math.sin(ang), Math.cos(ang)]);
+    const a2 = pointA(tr, f - 3 * e);
+    const b2 = pointA(tr, f + 3 * e);
+    let dθ = Math.atan2(b2.y - b.y, b2.x - b.x) - Math.atan2(a.y - a2.y, a.x - a2.x);
+    dθ = Math.atan2(Math.sin(dθ), Math.cos(dθ));
+    virage.push(Math.abs(dθ) > 0.32);
+    sens.push(Math.sign(dθ));
+  }
+  // un virage isolé d'un point ne compte pas ; on élargit d'un point de chaque côté
+  const v2 = virage.map((v, i) => v || virage[(i + 1) % n] || virage[(i - 1 + n) % n]);
+  const g = { tr, long, virage: v2, sens, normales };
+  geos.set(src, g);
+  return g;
+}
+
+// Angle lissé (le tracé est une ligne brisée).
+function cap(tr: Trace, g: Geo, f: number): number {
+  const e = 0.5 / g.long;
+  const a = pointA(tr, f - e);
+  const b = pointA(tr, f + e);
+  return Math.atan2(b.y - a.y, b.x - a.x);
+}
+
+// ——— État de la mise en scène ———
+
+export interface Scene {
+  decalages: Map<string, number>; // décalage latéral (en largeurs de piste)
+  cx: number;
+  cy: number;
+  init: boolean;
+  suivi: string; // voiture suivie à l'image précédente
+  transition: number; // 0-1 : glissement vers une nouvelle voiture suivie
+}
+export function nouvelleScene(): Scene {
+  return { decalages: new Map(), cx: 50, cy: 50, init: false, suivi: "", transition: 1 };
+}
+
+const VUES: Record<Camera, { champ: number; piste: number; auto: number; joueur: number }> = {
+  circuit: { champ: 0, piste: 2.5, auto: 3.1, joueur: 3.9 },
+  helico: { champ: 20, piste: 1.0, auto: 0.62, joueur: 0.62 },
+  tv: { champ: 5.2, piste: 1.0, auto: 0.6, joueur: 0.6 },
+};
+
+function motif(ctx: CanvasRenderingContext2D, i: HTMLImageElement, unites: number): CanvasPattern | string {
+  if (!pret(i)) return "#3b3d48";
+  const p = ctx.createPattern(i, "repeat")!;
+  p.setTransform(new DOMMatrix().scale(unites / i.naturalWidth));
+  return p;
+}
+
+function chemin(ctx: CanvasRenderingContext2D, tr: Trace, g: Geo, decal = 0, de = 0, a = tr.pts.length - 1): void {
+  ctx.beginPath();
+  for (let i = de; i <= a; i++) {
+    const [x, y] = tr.pts[i];
+    const [nx, ny] = g.normales[i];
+    if (i === de) ctx.moveTo(x + nx * decal, y + ny * decal);
+    else ctx.lineTo(x + nx * decal, y + ny * decal);
+  }
+}
+
+// Segments [début, fin] des virages, pour les vibreurs et les bacs à graviers.
+function segmentsVirage(g: Geo): [number, number][] {
+  const s: [number, number][] = [];
+  let d = -1;
+  g.virage.forEach((v, i) => {
+    if (v && d < 0) d = Math.max(0, i - 1);
+    if (!v && d >= 0) {
+      s.push([d, i]);
+      d = -1;
+    }
+  });
+  if (d >= 0) s.push([d, g.virage.length - 1]);
+  return s;
+}
+
+export function dessinerCourse(ctx: CanvasRenderingContext2D, lw: number, lh: number, dpr: number, brut: Trace, autos: VoitureRendu[], vue: Vue, sc: Scene, dt: number): void {
+  const g = geo(brut);
+  const tr = g.tr;
+  const V = VUES[vue.camera];
+  const W = V.piste;
+
+  // 1. Mise en scène des dépassements : qui roule dans les roues de qui ?
+  const tri = autos.filter((a) => !a.stand).sort((a, b) => a.f - b.f);
+  for (let i = 0; i < tri.length; i++) {
+    const a = tri[i];
+    const b = tri[(i + 1) % tri.length];
+    const ecart = (((b.f - a.f) % 1) + 1) % 1;
+    const ob = sc.decalages.get(b.id) ?? 0;
+    let cible = 0;
+    if (tri.length > 1 && ecart < 2.4 * (0.4 / g.long)) cible = Math.abs(ob) < 0.08 ? (a.id < b.id ? 0.26 : -0.26) : -Math.sign(ob) * 0.26;
+    const o = sc.decalages.get(a.id) ?? 0;
+    sc.decalages.set(a.id, o + (cible - o) * Math.min(1, dt * 2.5));
+  }
+
+  // 2. Caméra
+  let z: number;
+  if (vue.camera === "circuit") {
+    z = (Math.min(lw, lh) / 100) * 0.92;
+    sc.cx = 50;
+    sc.cy = 50;
+  } else {
+    z = Math.min(lw, lh) / V.champ;
+    const t = autos.find((a) => a.id === vue.cible) ?? autos[0];
+    if (t) {
+      const p = pointA(tr, t.f);
+      // la caméra colle à la voiture ; quand on change de voiture, elle glisse
+      if (sc.init && t.id !== sc.suivi) sc.transition = 0;
+      sc.suivi = t.id;
+      if (!sc.init || sc.transition >= 1) {
+        sc.cx = p.x;
+        sc.cy = p.y;
+      } else {
+        sc.transition = Math.min(1, sc.transition + dt * 1.5);
+        const k = sc.transition * sc.transition;
+        sc.cx += (p.x - sc.cx) * k;
+        sc.cy += (p.y - sc.cy) * k;
+      }
+      sc.init = true;
+    }
+  }
+  const ox = lw / 2 - sc.cx * z;
+  const oy = lh / 2 - sc.cy * z;
+  ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * ox, dpr * oy);
+  const x0 = -ox / z;
+  const y0 = -oy / z;
+  const champ = Math.max(lw, lh) / z;
+
+  // 3. Herbe
+  ctx.fillStyle = pret(IMG.herbe) ? motif(ctx, IMG.herbe, Math.max(5, champ / 4)) : "#24492f";
+  ctx.fillRect(x0, y0, lw / z, lh / z);
+  if (vue.mouille) {
+    ctx.fillStyle = "rgba(10,25,30,.28)";
+    ctx.fillRect(x0, y0, lw / z, lh / z);
+  }
+
+  ctx.lineJoin = "round";
+  ctx.lineCap = "round";
+  const virages = segmentsVirage(g);
+
+  // 4. Bacs à graviers à l'extérieur des virages
+  if (vue.camera !== "circuit") {
+    ctx.strokeStyle = motif(ctx, IMG.gravier, 3);
+    ctx.lineWidth = W * 1.6;
+    ctx.lineCap = "butt";
+    for (const [d, a] of virages) {
+      const s = Math.sign(g.sens.slice(d, a + 1).reduce((x, y) => x + y, 0)) || 1;
+      chemin(ctx, tr, g, -s * W * 1.2, Math.max(0, d - 2), Math.min(tr.pts.length - 1, a + 3));
+      ctx.stroke();
+    }
+    ctx.lineCap = "round";
+  }
+
+  // 5. Lignes blanches de bord, puis bitume
+  chemin(ctx, tr, g);
+  ctx.strokeStyle = "#e9e9ee";
+  ctx.lineWidth = W * 1.1;
+  ctx.stroke();
+  ctx.strokeStyle = motif(ctx, IMG.bitume, vue.camera === "circuit" ? 12 : 2.5);
+  ctx.lineWidth = W;
+  ctx.stroke();
+  if (vue.mouille) {
+    ctx.strokeStyle = vue.pluieForte ? "rgba(8,16,30,.5)" : "rgba(8,16,30,.35)";
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(170,200,235,.10)"; // reflets
+    ctx.lineWidth = W * 0.35;
+    ctx.stroke();
+  }
+
+  // 6. Vibreurs rouge et blanc à la corde et à l'extérieur des virages
+  ctx.lineCap = "butt";
+  for (const cote of vue.camera === "circuit" ? [] : [-1, 1]) {
+    for (const [d, a] of virages) {
+      chemin(ctx, tr, g, cote * W * 0.5, d, a);
+      ctx.lineWidth = W * 0.1;
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "#f4f4f4";
+      ctx.stroke();
+      ctx.setLineDash([W * 0.22, W * 0.22]);
+      ctx.strokeStyle = "#d81f26";
+      ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);
+  ctx.lineCap = "round";
+
+  // 7. Ligne de départ en damier
+  const d0 = pointA(tr, 0);
+  ctx.save();
+  ctx.translate(d0.x, d0.y);
+  ctx.rotate(cap(tr, g, 0));
+  const c4 = W / 6;
+  for (let i = -3; i < 3; i++)
+    for (let j = 0; j < 2; j++) {
+      ctx.fillStyle = (i + j) % 2 ? "#fff" : "#111";
+      ctx.fillRect(j * c4 - c4, i * c4, c4, c4);
+    }
+  ctx.restore();
+
+  // 8. Voitures (la nôtre par-dessus)
+  const ordre = [...autos].sort((a, b) => Number(a.joueur) - Number(b.joueur));
+  const pos = new Map<string, { x: number; y: number; ang: number }>();
+  for (const a of ordre) {
+    const p = pointA(tr, a.f);
+    const ang = cap(tr, g, a.f);
+    const n = [-Math.sin(ang), Math.cos(ang)];
+    const dec = a.stand ? (vue.camera === "circuit" ? 1.2 : 1.5) : (sc.decalages.get(a.id) ?? 0);
+    const x = p.x + n[0] * dec * W;
+    const y = p.y + n[1] * dec * W;
+    pos.set(a.id, { x, y, ang });
+    const long = a.joueur ? V.joueur : V.auto;
+    const im = livree(a.couleur, a.lisere);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(ang + Math.PI / 2); // l'image pointe vers le haut
+    if (vue.mouille && vue.camera !== "circuit" && !a.stand) {
+      // gerbe d'eau derrière la voiture
+      ctx.save();
+      ctx.scale(1, 2);
+      const gr = ctx.createRadialGradient(0, long * 0.5, 0, 0, long * 0.5, long * 0.5);
+      gr.addColorStop(0, vue.pluieForte ? "rgba(225,232,240,.45)" : "rgba(225,232,240,.25)");
+      gr.addColorStop(1, "rgba(225,232,240,0)");
+      ctx.fillStyle = gr;
+      ctx.fillRect(-long * 0.5, 0, long, long);
+      ctx.restore();
+    }
+    if (im) {
+      const larg = long * (im.width / im.height);
+      if (vue.camera !== "circuit") {
+        ctx.shadowColor = "rgba(0,0,0,.5)";
+        ctx.shadowBlur = 5 * dpr;
+        ctx.shadowOffsetX = 2 * dpr;
+        ctx.shadowOffsetY = 2 * dpr;
+      }
+      ctx.drawImage(im, -larg / 2, -long / 2, larg, long);
+      ctx.shadowColor = "transparent";
+      if (vue.camera === "tv") {
+        ctx.fillStyle = a.gomme;
+        for (const [px0, py0, px1, py1] of PNEUS) {
+          const ext = px0 < 0.5 ? px0 + 0.012 : px1 - 0.052;
+          ctx.fillRect(-larg / 2 + ext * larg, -long / 2 + (py0 + 0.015) * long, 0.04 * larg, (py1 - py0 - 0.03) * long);
+        }
+      }
+    } else {
+      ctx.fillStyle = a.couleur;
+      ctx.beginPath();
+      ctx.arc(0, 0, long * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (a.joueur && vue.camera === "circuit") {
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 0.35;
+      ctx.beginPath();
+      ctx.arc(0, 0, long * 0.62, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 9. Étiquettes (en pixels écran)
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.font = `700 ${vue.camera === "circuit" ? 11 : 12}px "Titillium Web", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  for (const a of ordre) {
+    if (vue.camera !== "tv" && !a.joueur && a.id !== vue.cible) continue;
+    const p = pos.get(a.id)!;
+    const sx = ox + p.x * z;
+    const sy = oy + p.y * z - (vue.camera === "circuit" ? V.joueur * z * 0.75 : V.auto * z * 0.8) - 9;
+    if (sx < -30 || sy < -30 || sx > lw + 30 || sy > lh + 30) continue;
+    const tw = ctx.measureText(a.code).width;
+    ctx.fillStyle = a.joueur ? "rgba(0,0,0,.8)" : "rgba(0,0,0,.55)";
+    ctx.fillRect(sx - tw / 2 - 5, sy - 8, tw + 10, 16);
+    ctx.fillStyle = a.couleur;
+    ctx.fillRect(sx - tw / 2 - 5, sy - 8, 3, 16);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(a.code, sx + 1, sy + 1);
+  }
+
+  // 10. Mini-carte
+  if (vue.camera !== "circuit") {
+    const t = Math.min(lw, lh) * 0.3;
+    const mx = lw - t - 10;
+    const my = 10;
+    ctx.fillStyle = "rgba(10,12,16,.88)";
+    ctx.beginPath();
+    ctx.roundRect(mx - 6, my - 6, t + 12, t + 12, 10);
+    ctx.fill();
+    const k = t / 100;
+    ctx.beginPath();
+    tr.pts.forEach(([x, y], i) => (i ? ctx.lineTo(mx + x * k, my + y * k) : ctx.moveTo(mx + x * k, my + y * k)));
+    ctx.strokeStyle = "#cfd2da";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    for (const a of ordre) {
+      const p = pointA(tr, a.f);
+      ctx.beginPath();
+      ctx.arc(mx + p.x * k, my + p.y * k, a.joueur ? 4 : 2.6, 0, Math.PI * 2);
+      ctx.fillStyle = a.couleur;
+      ctx.fill();
+      if (a.joueur || a.id === vue.cible) {
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+    }
+  }
+}

@@ -1700,3 +1700,25 @@ svg.telemetrie { width: 100%; height: auto; display: block; color: inherit; }
 .documentaire .episode { border-left: 4px solid var(--eq); background: rgba(255, 255, 255, 0.04); border-radius: 8px; padding: 0.8rem 1rem; margin: 0.8rem 0; }
 .documentaire .episode h3 { margin: 0 0 0.3rem; font-size: 1rem; text-transform: uppercase; letter-spacing: 0.04em; }
 .documentaire .accroche { font-style: italic; font-size: 1.1rem; opacity: 0.9; margin: 0.2rem 0 0.5rem; }
+
+/* caméras de course */
+.btn-cam {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.live li[data-p] {
+  cursor: pointer;
+}
+.live li.suivie {
+  box-shadow: inset 3px 0 0 #fff;
+  background: rgba(255, 255, 255, 0.07);
+}
+.btn-cam.auto {
+  opacity: 0.55;
+}

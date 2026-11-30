@@ -86,6 +86,12 @@
 
 **La liste A est entièrement faite.** Pistes suivantes : équilibrage sur retours du beau-père (B), base de données (C), vérification visuelle dans un vrai navigateur des onglets Politique / Télémétrie / documentaire (jamais faite sur téléphone).
 
+### D. Design (chantier ouvert le 30/11)
+Le joueur veut une course « comme F1 Manager ». Images générées par l'utilisateur avec Gemini (prompts : voiture vue du dessus blanche sur fond vert, textures, décors 16:9 ; sans logo ni texte), préparées par moi (détourage, WebP, textures rendues raccordables) dans `public/ecurie-f1/`.
+- ✅ Vue de course (`rendu-piste.ts`) : voiture blanche peinte en code aux couleurs de l'écurie (carrosserie = couleur, ailerons = liseré, suit les rachats du paddock), flancs des pneus à la couleur du composé, piste lissée (Catmull-Rom) texturée, vibreurs et bacs à graviers dans les virages détectés, pluie (bitume assombri + gerbes d'eau), 3 caméras (TV qui suit une voiture, hélico, circuit) + mini-carte ; clic sur le classement = suivre ce pilote. Vitesse « 🎥 Direct » (30 s/tour, par défaut) : au-delà, vue circuit forcée (×1 = 4 s/tour, trop rapide pour une caméra). Position latérale mise en scène (la sim ne la connaît pas).
+- Images prêtes non encore branchées : `garage.webp`, `bureau.webp`, `soufflerie.webp`, `muret.webp`, `voiture-3-4.webp` (référence pour une future 3D via Meshy).
+- Pistes : habillage façon retransmission (bandeau pilotes), piste qui sèche progressivement, 3D (Three.js) plus tard.
+
 ### B. Équilibrage (passe du 28/11 — banc de mesure jetable `mesure.ts`, supprimé)
 - ✅ **IA qui développe** : dans `semaineUsine`, base de dév rivale 0.075→0.09 + **rattrapage** (plus une écurie est distancée par la meilleure voiture, plus elle développe vite). En passif, les victoires se répartissent maintenant sur 3-5 écuries au lieu d'un dominateur solitaire.
 - ✅ **Plateau de développement** (`plateauDeveloppement` dans `usine.ts`) : quand notre voiture domine déjà le plateau, les gains de R&D s'essoufflent (1/(1+avance·0.3)). Ne touche que les équipes en tête, jamais celles qui remontent. Réduit l'écart d'un top team actif.
