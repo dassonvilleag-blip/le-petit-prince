@@ -1694,3 +1694,9 @@ small.neg {
 svg.telemetrie { width: 100%; height: auto; display: block; color: inherit; }
 .legende-telem { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.8rem; opacity: 0.85; margin: 0.3rem 0 0.6rem; }
 .legende-telem i { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 0.35rem; vertical-align: middle; }
+
+/* documentaire de fin de saison */
+.documentaire { max-width: 760px; margin: 0 auto; padding: 1rem; }
+.documentaire .episode { border-left: 4px solid var(--eq); background: rgba(255, 255, 255, 0.04); border-radius: 8px; padding: 0.8rem 1rem; margin: 0.8rem 0; }
+.documentaire .episode h3 { margin: 0 0 0.3rem; font-size: 1rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.documentaire .accroche { font-style: italic; font-size: 1.1rem; opacity: 0.9; margin: 0.2rem 0 0.5rem; }

@@ -36,6 +36,7 @@ import { alchimieApresCourse, initAlchimie, type Alchimie } from "./alchimie.ts"
 import type { Telemetrie } from "./telemetrie.ts";
 import { radioApresCourse, repondreRefus } from "./radio.ts";
 import { appliquerPaddock, initPaddock, paddockFinDeSaison, type Paddock } from "./paddock.ts";
+import { genererDocumentaire, type Episode } from "./documentaire.ts";
 import { initMarche, marcheApresCourse, repondreTension, type Marche } from "./marche.ts";
 import { initPolitique, politiqueApresCourse, politiqueFinDeSaison, repondreReclamation, repondreVote, type Politique } from "./politique.ts";
 
@@ -67,6 +68,7 @@ export interface Saison {
   championEcurie: string;
   rangEcurie: number;
   pointsEcurie: number;
+  doc?: Episode[]; // le documentaire de la saison
 }
 
 export interface Message {
@@ -638,6 +640,7 @@ export function saisonSuivante(c: Carriere): void {
     championEcurie: ecuries[0].ecurie,
     rangEcurie: rang + 1,
     pointsEcurie: ecuries[rang].points,
+    doc: genererDocumentaire(c),
   });
   finAbsence(c);
   restaurerRivaux(c);

@@ -4,6 +4,7 @@
 
 import { ATTRS, SPRINTS, CALENDRIER, ECURIES, ECURIE_PAR_ID, PIECES, PILOTE_PAR_ID, PROFILS, ROLES, type GrandPrix, type Piece, type Role } from "./data.ts";
 import { texteTemperament } from "./radio.ts";
+import { genererDocumentaire, type Episode } from "./documentaire.ts";
 import { appliquerPaddock, exNom, lignesMotoristes } from "./paddock.ts";
 import { analyse, extraireTelemetrie, relais, svgTelemetrie } from "./telemetrie.ts";
 import { effetAlchimie, texteAlchimie } from "./alchimie.ts";
@@ -332,6 +333,7 @@ function vueAccueil(c: Carriere): string {
         <p>Champion du monde : <b>${pil(champion.pilote).pays} ${pil(champion.pilote).nom}</b> (${eq(champion.ecurie).nom}, ${champion.points} pts)</p>
         <p>Champion constructeurs : <b>${eq(ecuries[0].ecurie).nom}</b></p>
         <p>${e.nom} termine <b>P${rangE + 1}</b> avec ${ecuries[rangE].points} points.</p>
+        <button class="btn-sec" data-act="doc">🎬 Le documentaire de la saison</button>
         <button class="btn-go" data-act="suivante">Passer à la saison ${c.annee + 1} ▶</button>
       </section>`;
   } else {
@@ -1031,7 +1033,7 @@ function paddock(c: Carriere): string {
 function historique(c: Carriere): string {
   const st = c.stats;
   const saisons = c.palmares
-    .map((s) => `<tr><td>${s.annee}</td><td>${pil(s.champion).pays} ${pil(s.champion).nom}</td><td class="disc">${eq(s.championEcurie).nom}</td><td>P${s.rangEcurie} · ${s.pointsEcurie} pts</td></tr>`)
+    .map((s) => `<tr><td>${s.annee}</td><td>${pil(s.champion).pays} ${pil(s.champion).nom}</td><td class="disc">${eq(s.championEcurie).nom}</td><td>P${s.rangEcurie} · ${s.pointsEcurie} pts${s.doc ? ` <button class="btn-dev" data-doc="${s.annee}" title="Le documentaire">🎬</button>` : ""}</td></tr>`)
     .join("");
   return `<div class="stats-carriere">
       ${[["Saisons", st.saisons], ["Courses", st.courses], ["Victoires", st.victoires], ["Podiums", st.podiums], ["Poles", st.poles], ["Points", st.points], ["Titres pilotes", st.titresPilotes], ["Titres constructeurs", st.titresConstructeurs]]
@@ -1051,6 +1053,11 @@ function brancherVue(c: Carriere): void {
     ecranQG("messages");
   });
   clic('[data-act="weekend"]', () => lancerWeekEnd());
+  clic('[data-act="doc"]', () => ecranDocumentaire(c.annee, genererDocumentaire(c)));
+  clic("[data-doc]", (b) => {
+    const s = c.palmares.find((x) => x.annee === Number(b.dataset.doc));
+    if (s?.doc) ecranDocumentaire(s.annee, s.doc);
+  });
   clic('[data-act="reset"]', () => {
     if (confirm("Recommencer une carrière ? La partie en cours sera effacée.")) ecranChoixEcurie();
   });
@@ -1730,6 +1737,21 @@ function ecranCourse(sprint = false): void {
   majInfos();
   stopAnimation();
   animation = requestAnimationFrame(image);
+  window.scrollTo(0, 0);
+}
+
+// ——— Le documentaire ———
+
+function ecranDocumentaire(annee: number, eps: Episode[]): void {
+  stopAnimation();
+  const c = carriere!;
+  app.innerHTML = `
+    <section class="documentaire" style="--eq:${eq(c.ecurie).couleur}">
+      <header class="bandeau"><div><h1>🎬 ${eq(c.ecurie).nom} : la saison ${annee}</h1><p>Un documentaire en ${eps.length} épisodes</p></div></header>
+      ${eps.map((e) => `<article class="episode"><h3>${e.titre}</h3><p class="accroche">${e.accroche}</p><p>${e.texte}</p></article>`).join("")}
+      <button class="btn-go" data-act="retour">Retour au QG ▶</button>
+    </section>`;
+  app.querySelector('[data-act="retour"]')!.addEventListener("click", () => ecranQG());
   window.scrollTo(0, 0);
 }
 
