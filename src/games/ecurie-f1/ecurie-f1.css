@@ -1752,3 +1752,85 @@ svg.telemetrie { width: 100%; height: auto; display: block; color: inherit; }
 .carte-gp.photo > * {
   position: relative;
 }
+
+/* Didacticiel : halo sur l'élément présenté, bulle d'explication. */
+.btn-aide {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border: 1px solid var(--ligne);
+  border-radius: 50%;
+  background: var(--panneau2);
+  font-size: 1.05rem;
+}
+.tuto {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+.tuto.sombre {
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.72);
+}
+.tuto-halo {
+  position: fixed;
+  border-radius: 12px;
+  outline: 2px solid var(--eq2, #fff);
+  box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.72);
+  pointer-events: none;
+  transition: all 0.25s ease;
+}
+.tuto-bulle {
+  width: min(380px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  padding: 16px 18px 14px;
+  border-radius: 14px;
+  border-top: 4px solid var(--rouge);
+  background: var(--panneau);
+  color: var(--texte);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
+}
+.tuto-bulle small {
+  color: var(--doux);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.tuto-bulle h3 {
+  margin: 4px 0 8px;
+  font-size: 1.15rem;
+}
+.tuto-bulle p {
+  margin: 0 0 6px;
+  line-height: 1.45;
+}
+.tuto-accueil {
+  width: min(440px, calc(100vw - 24px));
+}
+.tuto-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.tuto-btns .btn-go,
+.tuto-btns .btn-sec {
+  width: auto;
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 0.95rem;
+}
+.tuto-btns .btn-go {
+  margin-left: auto;
+}
+.tuto-stop {
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--doux);
+  font-size: 0.82rem;
+  text-decoration: underline;
+}

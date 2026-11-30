@@ -5,6 +5,7 @@
 import { ATTRS, SPRINTS, CALENDRIER, ECURIES, ECURIE_PAR_ID, PIECES, PILOTE_PAR_ID, PROFILS, ROLES, type GrandPrix, type Piece, type Role } from "./data.ts";
 import { texteTemperament } from "./radio.ts";
 import { hallOfFame } from "./records.ts";
+import { chapitre, proposerDidacticiel, revoirDidacticiel } from "./didacticiel.ts";
 import { genererDocumentaire, type Episode } from "./documentaire.ts";
 import { appliquerPaddock, exNom, lignesMotoristes } from "./paddock.ts";
 import { analyse, extraireTelemetrie, relais, svgTelemetrie } from "./telemetrie.ts";
@@ -235,8 +236,8 @@ function ecranChoixEcurie(): void {
       carriere = nouvelleCarriere(b.dataset.e!, { nom, pays });
       sauver(carriere);
       we = null;
-      messageOuvert = carriere.messages[0]?.id ?? null; // la proposition de guide
-      ecranQG("messages");
+      ecranQG("accueil");
+      proposerDidacticiel(carriere, allerTuto, () => sauver(carriere!));
     }),
   );
 }
@@ -270,6 +271,9 @@ function rangTexte(r: number): string {
   return r === 1 ? "1ᵉʳ" : `${r}ᵉ`;
 }
 
+// Le didacticiel ouvre les rubriques du bureau qu'il présente.
+const allerTuto = (s: string): void => ecranQG(s as Section);
+
 function ecranQG(s: Section = section): void {
   stopAnimation();
   section = s;
@@ -292,6 +296,7 @@ function ecranQG(s: Section = section): void {
       <header class="tete-bureau">
         <div class="tb-ecurie"><b>${e.nom}</b><small>${dateLongue(c.date)}</small></div>
         <div class="tb-argent"><small>Trésorerie</small><b class="${c.tresorerie < 0 ? "neg" : ""}">${m$(c.tresorerie)}</b></div>
+        <button class="btn-aide" data-act="tuto" title="Revoir le didacticiel" aria-label="Revoir le didacticiel">❓</button>
         <button class="btn-continuer" data-act="continuer">${libelle}</button>
       </header>
       ${toast ? `<div class="toast">${toast}</div>` : ""}
@@ -314,6 +319,7 @@ function ecranQG(s: Section = section): void {
     } else ecranQG("accueil");
   });
   app.querySelectorAll<HTMLButtonElement>("[data-s]").forEach((b) => b.addEventListener("click", () => ecranQG(b.dataset.s as Section)));
+  app.querySelector('[data-act="tuto"]')!.addEventListener("click", () => revoirDidacticiel(c, allerTuto, () => sauver(c)));
   brancherVue(c);
   if (s === "ecurie") brancherEcurie(c);
   window.scrollTo(0, 0);
@@ -1167,6 +1173,7 @@ function ecranPresse(titre: string, questions: Question[], suite: () => void): v
     window.scrollTo(0, 0);
   };
   rendre();
+  chapitre(c, "presse", { fin: () => sauver(c) });
 }
 
 function lancerWeekEnd(): void {
@@ -1292,6 +1299,7 @@ function ecranEssais(): void {
   });
   app.querySelector('[data-act="qualifs"]')?.addEventListener("click", ecranQualifs);
   window.scrollTo(0, 0);
+  chapitre(c, "essais", { fin: () => sauver(c) });
 }
 
 // ——— Qualifications : Q1, Q2, Q3 ———
@@ -1383,6 +1391,7 @@ function ecranQualifs(): void {
     ecranQualifs();
   });
   window.scrollTo(0, 0);
+  chapitre(c, "qualifs", { fin: () => sauver(c) });
 }
 
 // ——— Grille de départ et pneus ———
@@ -1462,6 +1471,7 @@ function ecranGrille(): void {
   app.querySelector('[data-act="depart"]')!.addEventListener("click", () => ecranCourse(sprint));
   app.querySelector('[data-act="qg"]')!.addEventListener("click", () => ecranQG());
   window.scrollTo(0, 0);
+  chapitre(c, "grille", { fin: () => sauver(c) });
 }
 
 // ——— Course ———
@@ -1725,6 +1735,16 @@ function ecranCourse(sprint = false): void {
   stopAnimation();
   animation = requestAnimationFrame(image);
   window.scrollTo(0, 0);
+  // Premier départ avec le didacticiel : course en pause pendant la visite.
+  const finTuto = (): void => {
+    vitesse = 0.1;
+    majVitesse();
+    sauver(c);
+  };
+  if (chapitre(c, "course", { fin: finTuto })) {
+    vitesse = 0;
+    majVitesse();
+  }
 }
 
 // ——— Le documentaire ———

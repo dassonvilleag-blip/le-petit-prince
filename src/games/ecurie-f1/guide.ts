@@ -1,6 +1,5 @@
-// Écurie F1 — guide de démarrage : une série de messages de l'équipe pendant
-// la pré-saison de la première carrière, un par semaine. Le joueur peut le
-// refuser dès le premier message.
+// Écurie F1 — ancien guide de démarrage par messages, remplacé par le
+// didacticiel (didacticiel.ts). Gardé pour les carrières commencées avant.
 
 import type { Carriere } from "./state.ts";
 import { poster } from "./outils.ts";
@@ -70,17 +69,6 @@ Tu peux accélérer le temps (×2, ×4, ×10), faire pause (⏸) ou toucher ⏭ 
 C'est tout pour le guide. Bonne saison, patron !`,
   },
 ];
-
-// Message d'accueil qui propose le guide.
-export function proposerGuide(c: Carriere): void {
-  poster(c, "Ton assistante", "Bienvenue ! Veux-tu un guide ?", "Première fois à la tête d'une écurie ? Je peux t'envoyer quelques conseils, un message par semaine jusqu'au premier Grand Prix.", {
-    important: true,
-    actions: [
-      { label: "Oui, guide-moi", code: "guide:0:oui" },
-      { label: "Non merci, je connais", code: "guide:0:non" },
-    ],
-  });
-}
 
 export function repondreGuide(c: Carriere, oui: boolean): void {
   c.guide = oui ? 0 : -1;
