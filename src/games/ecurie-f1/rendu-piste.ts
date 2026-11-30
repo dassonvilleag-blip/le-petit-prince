@@ -23,6 +23,43 @@ export interface Vue {
   cible: string; // voiture suivie
   mouille: boolean;
   pluieForte: boolean;
+  securite?: string | null; // safety car en piste : devant quelle voiture (le leader)
+}
+
+// La voiture de sécurité, vue du dessus (GT de série, rampe de gyrophares).
+function dessinerSecurite(ctx: CanvasRenderingContext2D, long: number, temps: number): void {
+  const l = long;
+  const w = long * 0.42;
+  ctx.fillStyle = "#11161c";
+  for (const [x, y] of [[-w / 2, -l * 0.3], [w / 2, -l * 0.3], [-w / 2, l * 0.28], [w / 2, l * 0.28]]) ctx.fillRect(x - w * 0.09, y - l * 0.08, w * 0.18, l * 0.16); // roues
+  ctx.fillStyle = "#0e5a49"; // carrosserie
+  ctx.beginPath();
+  ctx.roundRect(-w / 2, -l / 2, w, l, w * 0.32);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,.16)"; // reflet du capot
+  ctx.beginPath();
+  ctx.roundRect(-w * 0.32, -l * 0.46, w * 0.64, l * 0.22, w * 0.2);
+  ctx.fill();
+  ctx.fillStyle = "#1b2a33"; // pare-brise, toit, lunette
+  ctx.beginPath();
+  ctx.roundRect(-w * 0.4, -l * 0.18, w * 0.8, l * 0.5, w * 0.16);
+  ctx.fill();
+  ctx.fillStyle = "#0b4a3c";
+  ctx.fillRect(-w * 0.36, -l * 0.04, w * 0.72, l * 0.22);
+  const on = Math.floor(temps / 250) % 2 === 0; // rampe de gyrophares
+  ctx.fillStyle = "#222";
+  ctx.fillRect(-w * 0.38, -l * 0.02, w * 0.76, l * 0.06);
+  ctx.fillStyle = on ? "#ffb000" : "#6b4a00";
+  ctx.fillRect(-w * 0.36, -l * 0.015, w * 0.22, l * 0.05);
+  ctx.fillStyle = on ? "#6b4a00" : "#ffb000";
+  ctx.fillRect(w * 0.14, -l * 0.015, w * 0.22, l * 0.05);
+  if (on) {
+    const h = ctx.createRadialGradient(0, l * 0.01, 0, 0, l * 0.01, l * 0.5);
+    h.addColorStop(0, "rgba(255,176,0,.35)");
+    h.addColorStop(1, "rgba(255,176,0,0)");
+    ctx.fillStyle = h;
+    ctx.fillRect(-l / 2, -l / 2, l, l);
+  }
 }
 
 const BASE = `${import.meta.env.BASE_URL}ecurie-f1/`;
@@ -159,6 +196,7 @@ function cap(tr: Trace, g: Geo, f: number): number {
 
 export interface Scene {
   decalages: Map<string, number>; // décalage latéral (en largeurs de piste)
+  voies: Map<string, number>; // voie occupée (-1, 0, +1)
   cx: number;
   cy: number;
   init: boolean;
@@ -166,7 +204,7 @@ export interface Scene {
   transition: number; // 0-1 : glissement vers une nouvelle voiture suivie
 }
 export function nouvelleScene(): Scene {
-  return { decalages: new Map(), cx: 50, cy: 50, init: false, suivi: "", transition: 1 };
+  return { decalages: new Map(), voies: new Map(), cx: 50, cy: 50, init: false, suivi: "", transition: 1 };
 }
 
 const VUES: Record<Camera, { champ: number; piste: number; auto: number; joueur: number }> = {
@@ -233,17 +271,37 @@ export function dessinerCourse(ctx: CanvasRenderingContext2D, lw: number, lh: nu
   const V = VUES[vue.camera];
   const W = V.piste;
 
-  // 1. Mise en scène des dépassements : qui roule dans les roues de qui ?
-  const tri = autos.filter((a) => !a.stand).sort((a, b) => a.f - b.f);
-  for (let i = 0; i < tri.length; i++) {
-    const a = tri[i];
-    const b = tri[(i + 1) % tri.length];
-    const ecart = (((b.f - a.f) % 1) + 1) % 1;
-    const ob = sc.decalages.get(b.id) ?? 0;
-    let cible = 0;
-    if (tri.length > 1 && ecart < 2.4 * (0.4 / g.long)) cible = Math.abs(ob) < 0.08 ? (a.id < b.id ? 0.26 : -0.26) : -Math.sign(ob) * 0.26;
+  // 1. Mise en scène des dépassements : chaque voiture roule dans une « voie »
+  // (-1, 0, +1). Deux voitures qui se chevauchent dans la longueur ne peuvent
+  // pas partager la même voie ; on garde sa voie tant qu'on peut (pas de
+  // zigzag), sinon on prend la voie libre la plus proche ; une fois seule, on
+  // revient au milieu. Calculé à l'échelle
+  // réelle (caméra TV), donc indépendant de la caméra choisie.
+  const tri = autos.filter((a) => !a.stand).sort((a, b) => b.f - a.f); // de la tête à la queue
+  const portee = (VUES.tv.auto * 1.2) / g.long; // chevauchement : moins d'une longueur de voiture
+  const placees: { f: number; voie: number }[] = [];
+  for (const a of tri) {
+    const genes = placees.filter((p) => {
+      const d = Math.abs(p.f - a.f);
+      return Math.min(d, 1 - d) < portee;
+    });
+    const actuelle = sc.voies.get(a.id) ?? 0;
+    // seule sur sa portion de piste, la voiture revient sur la trajectoire idéale
+    const entouree = tri.some((x) => {
+      const d = Math.abs(x.f - a.f);
+      return x !== a && Math.min(d, 1 - d) < 2 * portee;
+    });
+    const ordre = [entouree ? actuelle : 0, entouree ? 0 : actuelle, Math.sign(sc.decalages.get(a.id) ?? 0) || 1, -(Math.sign(sc.decalages.get(a.id) ?? 0) || 1)];
+    const libre = ordre.find((v) => !genes.some((p) => p.voie === v));
+    const voie = libre ?? [-1, 0, 1].sort((x, y) => genes.filter((p) => p.voie === x).length - genes.filter((p) => p.voie === y).length)[0];
+    sc.voies.set(a.id, voie);
+    placees.push({ f: a.f, voie });
+  }
+  const largeurVoie = Math.min(0.3, (V.auto * 0.381 * 1.2) / W); // en largeurs de piste
+  for (const a of tri) {
+    const cible = (sc.voies.get(a.id) ?? 0) * largeurVoie;
     const o = sc.decalages.get(a.id) ?? 0;
-    sc.decalages.set(a.id, o + (cible - o) * Math.min(1, dt * 2.5));
+    sc.decalages.set(a.id, o + (cible - o) * Math.min(1, dt * 5));
   }
 
   // 2. Caméra
@@ -409,8 +467,39 @@ export function dessinerCourse(ctx: CanvasRenderingContext2D, lw: number, lh: nu
     ctx.restore();
   }
 
+  // 8 bis. Safety car devant le leader
+  let posSecu: { x: number; y: number; f: number } | null = null;
+  const tete = vue.securite ? autos.find((a) => a.id === vue.securite) : undefined;
+  if (tete) {
+    const f = tete.f + (VUES.tv.auto * 2.6) / g.long;
+    const p = pointA(tr, f);
+    const ang = cap(tr, g, f);
+    posSecu = { x: p.x, y: p.y, f };
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(ang + Math.PI / 2);
+    if (vue.camera !== "circuit") {
+      ctx.shadowColor = "rgba(0,0,0,.5)";
+      ctx.shadowBlur = 5 * dpr;
+      ctx.shadowOffsetX = 2 * dpr;
+      ctx.shadowOffsetY = 2 * dpr;
+    }
+    dessinerSecurite(ctx, V.auto * 0.85, performance.now());
+    ctx.restore();
+  }
+
   // 9. Étiquettes (en pixels écran)
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (posSecu) {
+    const sx = ox + posSecu.x * z;
+    const sy = oy + posSecu.y * z - V.auto * z * 0.8 - 9;
+    const txt = "SAFETY CAR";
+    const tw = ctx.measureText(txt).width;
+    ctx.fillStyle = "#ffd400";
+    ctx.fillRect(sx - tw / 2 - 5, sy - 8, tw + 10, 16);
+    ctx.fillStyle = "#111";
+    ctx.fillText(txt, sx, sy + 1);
+  }
   ctx.font = `700 ${vue.camera === "circuit" ? 11 : 12}px "Titillium Web", sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -444,6 +533,12 @@ export function dessinerCourse(ctx: CanvasRenderingContext2D, lw: number, lh: nu
     ctx.strokeStyle = "#cfd2da";
     ctx.lineWidth = 2;
     ctx.stroke();
+    if (posSecu) {
+      ctx.beginPath();
+      ctx.arc(mx + posSecu.x * k, my + posSecu.y * k, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffd400";
+      ctx.fill();
+    }
     for (const a of ordre) {
       const p = pointA(tr, a.f);
       ctx.beginPath();

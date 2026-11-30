@@ -1672,7 +1672,7 @@ function ecranCourse(sprint = false): void {
     const vueCam: Camera = vitesse >= 1 ? "circuit" : camera;
     btnCam.classList.toggle("auto", vueCam !== camera);
     btnCam.title = vueCam !== camera ? "En accéléré, vue circuit automatique : repasse en 🎥 Direct pour la caméra" : "Changer de caméra";
-    dessinerCourse(ctx, lw, lh, dpr, tr, autos, { camera: vueCam, cible: suivie, mouille: m > 0, pluieForte: m === 2 }, scene, dt);
+    dessinerCourse(ctx, lw, lh, dpr, tr, autos, { camera: vueCam, cible: suivie, mouille: m > 0, pluieForte: m === 2, securite: course.sc?.type === "SC" ? classementLive(course).find((v) => !v.abandon && v.arrivee === null)?.pilote : null }, scene, dt);
   }
 
   let avant = performance.now();
