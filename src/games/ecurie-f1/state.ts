@@ -34,6 +34,7 @@ import { initEssais, lancerEssais, revelerCaches, type Essais } from "./brouilla
 import { enquetesApresCourse, enquetesFinDeSaison, initEnquetes, penalitePoints, repondreAudit, repondreDonnees, repondreFuite, type Enquetes } from "./enquetes.ts";
 import { alchimieApresCourse, initAlchimie, type Alchimie } from "./alchimie.ts";
 import type { Telemetrie } from "./telemetrie.ts";
+import { radioApresCourse, repondreRefus } from "./radio.ts";
 import { initMarche, marcheApresCourse, repondreTension, type Marche } from "./marche.ts";
 import { initPolitique, politiqueApresCourse, politiqueFinDeSaison, repondreReclamation, repondreVote, type Politique } from "./politique.ts";
 
@@ -496,6 +497,7 @@ export function agir(c: Carriere, idMessage: number, code: string): void {
   if (type === "donnees") m.fait = repondreDonnees(c, id, choix);
   if (type === "fuite") m.fait = repondreFuite(c, id, choix === "oui");
   if (type === "tension") m.fait = repondreTension(c, id, choix);
+  if (type === "refus") m.fait = repondreRefus(c, id, choix);
   if (!m.fait) m.fait = m.actions?.find((a) => a.code === code)?.label ?? "fait";
   sauver(c);
 }
@@ -545,6 +547,7 @@ export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, re
   enquetesApresCourse(c);
   marcheApresCourse(c, lignes, rangsActuels(c));
   alchimieApresCourse(c, miens.map((l) => l.pilote));
+  radioApresCourse(c, lignes);
   sauver(c);
 }
 

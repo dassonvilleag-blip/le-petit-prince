@@ -59,6 +59,7 @@ export interface AttrCourse {
   risque?: number; // qualif : -1 prudent, 0 normal, 1 à la limite
   usure?: number; // multiplicateur d'usure des pneus (longs relais en essais)
   moteur?: number; // multiplicateur du risque de casse (moteur en fin de vie)
+  caractere?: number; // 0-1 : propension à râler à la radio et à refuser une consigne
 }
 export function attrsParDefaut(id: string): AttrCourse {
   const p = PILOTE_PAR_ID.get(id)!;
@@ -106,6 +107,10 @@ export interface Voiture {
   debut: number;
   fin: number;
   passages: number[]; // heure de passage à la ligne, index = tours terminés
+  refus?: number; // consignes refusées (radio vivante)
+  colere?: number; // coups de gueule à la radio
+  blocages?: number; // tours consécutifs bloqué derrière quelqu'un
+  modePrec?: Mode;
   journal?: { u: number; g: Gomme; s: boolean; sc: boolean }[]; // télémétrie : usure, gomme, arrêt, neutralisation à chaque tour
   gomme: Gomme;
   usure: number; // 0 = neuf, 1 = à bout
@@ -399,6 +404,10 @@ function calculerTour(c: Course, v: Voiture, depart: number): void {
     if (rng() < equipe.ratage) {
       immobile += 3 + rng() * 6;
       evt(c, `😬 Arrêt raté pour ${code(v.pilote)} : ${immobile.toFixed(1)} s à l'arrêt`, "stand", v.joueur);
+      if (v.joueur && rng() < (c.attrs[v.pilote]?.caractere ?? 0.3)) {
+        v.colere = (v.colere ?? 0) + 1;
+        evt(c, `📻 ${code(v.pilote)} : « C'était quoi cet arrêt ?! On vient de tout perdre ! »`, "radio", true);
+      }
     }
     stand = gp.pertePit + immobile - 2.4;
     if (rng() < 0.004) {
@@ -502,17 +511,20 @@ function passerLaLigne(c: Course, v: Voiture): void {
   }
   if (c.damier) {
     v.arrivee = c.horloge;
+    if (v.joueur) radioArrivee(c, v);
     return;
   }
   if (v.tour >= gp.tours) {
     c.damier = true;
     v.arrivee = c.horloge;
     evt(c, `🏁 Drapeau à damier ! Victoire de ${PILOTE_PAR_ID.get(v.pilote)!.nom}`, "damier", v.joueur);
+    if (v.joueur) radioArrivee(c, v);
     return;
   }
 
   if (!v.joueur || v.auto) decisionIA(c, v);
   else radio(c, v);
+  if (v.joueur) radioVivante(c, v);
 
   if (v.demandeStand) {
     const ancienne = v.gomme;
@@ -537,7 +549,11 @@ function passerLaLigne(c: Course, v: Voiture): void {
   let cede = 0;
   if (v.ceder) {
     const equipier = c.voitures.find((o) => o !== v && o.ecurie === v.ecurie && !o.abandon);
-    if (equipier && equipier.tour === v.tour - 1 && equipier.fin - c.horloge < 2) {
+    if (v.joueur && equipier && equipier.tour === v.tour - 1 && equipier.fin - c.horloge < 2 && c.rng() < (c.attrs[v.pilote]?.caractere ?? 0.3) * 0.6) {
+      v.ceder = false;
+      v.refus = (v.refus ?? 0) + 1;
+      evt(c, `📻 ${code(v.pilote)} : « Non. Je ne le laisse pas passer, qu'il me double s'il est plus rapide. »`, "radio", true);
+    } else if (equipier && equipier.tour === v.tour - 1 && equipier.fin - c.horloge < 2) {
       equipier.passeLibre = true;
       cede = equipier.fin - c.horloge + 0.8;
       evt(c, `📻 ${code(v.pilote)} laisse passer ${code(equipier.pilote)}`, "radio", true);
@@ -606,6 +622,29 @@ function decisionIA(c: Course, v: Voiture): void {
     else if (doitChanger && reste <= 5) v.demandeStand = gommeConseillee(c, v);
   }
   if (!v.demandeStand && v.bloque && v.usure < 0.55 && rng() < 0.5) v.mode = "attaque";
+}
+
+// Radio vivante : le pilote a du caractère.
+function radioVivante(c: Course, v: Voiture): void {
+  const car = c.attrs[v.pilote]?.caractere ?? 0.3;
+  v.blocages = v.bloque ? (v.blocages ?? 0) + 1 : 0;
+  if (v.blocages === 4 && c.rng() < 0.4 + car * 0.5) {
+    if (car > 0.4) v.colere = (v.colere ?? 0) + 1;
+    evt(c, car > 0.4 ? `📻 ${code(v.pilote)} : « Je suis coincé depuis des tours ! Faites quelque chose, bon sang ! »` : `📻 ${code(v.pilote)} : « Je n'arrive pas à passer, il me faut une autre stratégie. »`, "radio", true);
+  }
+  const modeChange = v.modePrec !== undefined && v.modePrec !== v.mode;
+  v.modePrec = v.mode;
+  if (modeChange && v.tour > c.gp.tours - 12 && positionDe(c, v) <= 3 && c.rng() < car * 0.7) {
+    v.colere = (v.colere ?? 0) + 1;
+    evt(c, `📻 ${code(v.pilote)} : « Laissez-moi tranquille, je sais ce que je fais ! »`, "radio", true);
+  }
+}
+
+function radioArrivee(c: Course, v: Voiture): void {
+  const pos = positionDe(c, v);
+  if (pos === 1) evt(c, `📻 ${code(v.pilote)} : « OUIIIII ! Merci les gars, merci à toute l'usine, quelle voiture ! »`, "radio", true);
+  else if (pos <= 3) evt(c, `📻 ${code(v.pilote)} : « Podium ! Super boulot tout le monde ! »`, "radio", true);
+  else if ((v.colere ?? 0) >= 2) evt(c, `📻 ${code(v.pilote)} : « … » (il a coupé la radio)`, "radio", true);
 }
 
 function radio(c: Course, v: Voiture): void {
@@ -705,6 +744,8 @@ export interface Ligne {
   abandon: string | null;
   meilleurTour: number;
   permis?: number; // points de pénalité sur le permis pendant la course
+  refus?: number; // consignes refusées
+  colere?: number; // coups de gueule à la radio
 }
 
 export function resultat(c: Course): Ligne[] {
@@ -721,10 +762,10 @@ export function resultat(c: Course): Ligne[] {
     if (i === 0) ecart = formatDuree(t);
     else if (v.tour < vainqueur.tour) ecart = `+${vainqueur.tour - v.tour} tour${vainqueur.tour - v.tour > 1 ? "s" : ""}`;
     else ecart = `+${(t - (vainqueur.arrivee ?? 0) - pen(vainqueur)).toFixed(3)} s`;
-    return { pilote: v.pilote, position: i + 1, tours: v.tour, ecart, points: (c.sprint ? POINTS_SPRINT : POINTS)[i] ?? 0, penalite: pen(v), abandon: null, meilleurTour: v.meilleurTour, permis: v.permis };
+    return { pilote: v.pilote, position: i + 1, tours: v.tour, ecart, points: (c.sprint ? POINTS_SPRINT : POINTS)[i] ?? 0, penalite: pen(v), abandon: null, meilleurTour: v.meilleurTour, permis: v.permis, refus: v.refus, colere: v.colere };
   });
   for (const v of abandons)
-    lignes.push({ pilote: v.pilote, position: null, tours: v.tour, ecart: `Abandon (${v.abandon})`, points: 0, penalite: 0, abandon: v.abandon, meilleurTour: v.meilleurTour, permis: v.permis });
+    lignes.push({ pilote: v.pilote, position: null, tours: v.tour, ecart: `Abandon (${v.abandon})`, points: 0, penalite: 0, abandon: v.abandon, meilleurTour: v.meilleurTour, permis: v.permis, refus: v.refus, colere: v.colere });
   return lignes;
 }
 
