@@ -15,7 +15,7 @@ export interface VoitureRendu {
   lisere: string;
   gomme: string; // couleur du composé
   joueur: boolean;
-  stand: boolean;
+  stand: { perte: number; duree: number; box: number } | null; // tour avec arrêt : temps perdu, durée du tour, garage
   code: string;
 }
 export interface Vue {
@@ -24,6 +24,7 @@ export interface Vue {
   mouille: boolean;
   pluieForte: boolean;
   securite?: string | null; // safety car en piste : devant quelle voiture (le leader)
+  garages?: string[]; // couleur de chaque garage, dans l'ordre des écuries
 }
 
 // La voiture de sécurité, vue du dessus (GT de série, rampe de gyrophares).
@@ -158,6 +159,7 @@ interface Geo {
   virage: boolean[]; // le point i est-il dans un virage ?
   sens: number[]; // sens du virage (+1 / -1)
   normales: [number, number][];
+  stands: { sortie: number; cote: number; rampe: number }; // voie des stands : de f = 0 à sortie, côté de la normale
 }
 const geos = new WeakMap<Trace, Geo>();
 
@@ -210,9 +212,65 @@ function geo(src: Trace): Geo {
   }
   // un virage isolé d'un point ne compte pas ; on élargit d'un point de chaque côté
   const v2 = virage.map((v, i) => v || virage[(i + 1) % n] || virage[(i - 1 + n) % n]);
-  const g = { tr, long, virage: v2, sens, normales };
+  // La voie des stands part de la ligne et rejoint la piste à l'entrée du
+  // premier virage, à l'intérieur (les graviers sont à l'extérieur), sauf si
+  // une autre portion de la piste passe trop près de ce côté.
+  const iV = tr.cumul.findIndex((f, i) => f > 0.02 && v2[i]);
+  const fV = iV < 0 ? 0.09 : tr.cumul[iV];
+  const sortie = Math.min(0.09, Math.max(0.04, fV + 1 / long));
+  const rampe = Math.min(3.5 / long, sortie * 0.14);
+  let somme = 0;
+  for (let i = Math.max(0, iV); iV >= 0 && i < n && v2[i]; i++) somme += sens[i];
+  const interieur = Math.sign(somme) || 1;
+  const degagement = (cote: number): number => {
+    let m = Infinity;
+    for (let i = 0; i < n && tr.cumul[i] <= sortie; i += 2) {
+      const d = 1.9 * 2.5 * cote; // écart de la voie en vue circuit (la plus large)
+      const x = tr.pts[i][0] + normales[i][0] * d;
+      const y = tr.pts[i][1] + normales[i][1] * d;
+      for (let j = 0; j < n; j += 2) {
+        const df = Math.abs(tr.cumul[j] - tr.cumul[i]);
+        if (Math.min(df, 1 - df) < 0.04) continue;
+        m = Math.min(m, Math.hypot(tr.pts[j][0] - x, tr.pts[j][1] - y));
+      }
+    }
+    return m;
+  };
+  const dI = degagement(interieur);
+  const stands = { sortie, cote: dI < 2.5 && degagement(-interieur) > dI ? -interieur : interieur, rampe };
+  const g = { tr, long, virage: v2, sens, normales, stands };
   geos.set(src, g);
   return g;
+}
+
+// ——— Voie des stands ———
+const ECART_STANDS = 1.9; // axe de la voie, en largeurs de piste
+const NB_GARAGES = 11;
+// Écart latéral (0-1) de la voie à la fraction f : rampes d'entrée et de sortie.
+function ecartStands(g: Geo, f: number): number {
+  const s = g.stands;
+  return Math.max(0, Math.min(1, f / s.rampe, (s.sortie - f) / s.rampe));
+}
+function fGarage(g: Geo, box: number): number {
+  const s = g.stands;
+  return 1.5 * s.rampe + ((box % NB_GARAGES) + 0.5) * ((s.sortie - 3 * s.rampe) / NB_GARAGES);
+}
+// Le tour avec arrêt : la voiture passe d'abord par la voie des stands (au
+// limiteur, puis immobile devant son garage), le temps perdu est là ; le reste
+// du tour est couru à l'allure normale.
+function placerStand(g: Geo, a: VoitureRendu): { f: number; pit: number } {
+  if (!a.stand || a.stand.duree <= 0) return { f: a.f, pit: 0 };
+  const { perte, duree, box } = a.stand;
+  const s = g.stands;
+  const tPit = Math.min(duree * 0.9, Math.max(0, perte) + s.sortie * (duree - perte));
+  const t = a.f * duree;
+  if (t >= tPit) return { f: s.sortie + ((t - tPit) / (duree - tPit)) * (1 - s.sortie), pit: 0 };
+  const fb = fGarage(g, box);
+  const arret = Math.min(3, tPit * 0.25);
+  const roule = tPit - arret;
+  const tA = (roule * fb) / s.sortie;
+  const f = t < tA ? (t / tA) * fb : t < tA + arret ? fb : fb + ((t - tA - arret) / (roule - tA)) * (s.sortie - fb);
+  return { f, pit: ecartStands(g, f) || 0.0001 };
 }
 
 // Angle lissé (le tracé est une ligne brisée).
@@ -296,11 +354,13 @@ function segmentsVirage(g: Geo): [number, number][] {
   return s;
 }
 
-export function dessinerCourse(ctx: CanvasRenderingContext2D, lw: number, lh: number, dpr: number, brut: Trace, autos: VoitureRendu[], vue: Vue, sc: Scene, dt: number): void {
+export function dessinerCourse(ctx: CanvasRenderingContext2D, lw: number, lh: number, dpr: number, brut: Trace, voitures: VoitureRendu[], vue: Vue, sc: Scene, dt: number): void {
   const g = geo(brut);
   const tr = g.tr;
   const V = VUES[vue.camera];
   const W = V.piste;
+  const autos = voitures.map((a) => ({ ...a, ...placerStand(g, a) }));
+  const ecartPit = (a: { pit: number }) => a.pit * ECART_STANDS * g.stands.cote; // en largeurs de piste
 
   // 1. Mise en scène des dépassements : chaque voiture roule dans une « voie »
   // (-1, 0, +1). Deux voitures qui se chevauchent dans la longueur ne peuvent
@@ -308,7 +368,7 @@ export function dessinerCourse(ctx: CanvasRenderingContext2D, lw: number, lh: nu
   // zigzag), sinon on prend la voie libre la plus proche ; une fois seule, on
   // revient au milieu. Calculé à l'échelle
   // réelle (caméra TV), donc indépendant de la caméra choisie.
-  const tri = autos.filter((a) => !a.stand).sort((a, b) => b.f - a.f); // de la tête à la queue
+  const tri = autos.filter((a) => !a.pit).sort((a, b) => b.f - a.f); // de la tête à la queue
   const portee = (VUES.tv.auto * 1.2) / g.long; // chevauchement : moins d'une longueur de voiture
   const placees: { f: number; voie: number }[] = [];
   for (const a of tri) {
@@ -345,7 +405,9 @@ export function dessinerCourse(ctx: CanvasRenderingContext2D, lw: number, lh: nu
     z = Math.min(lw, lh) / V.champ;
     const t = autos.find((a) => a.id === vue.cible) ?? autos[0];
     if (t) {
-      const p = pointA(tr, t.f);
+      const q = pointA(tr, t.f);
+      const nn = g.normales[Math.min(tr.pts.length - 1, Math.max(0, tr.cumul.findIndex((c) => c >= t.f)))];
+      const p = { x: q.x + nn[0] * ecartPit(t) * W, y: q.y + nn[1] * ecartPit(t) * W };
       // la caméra colle à la voiture ; quand on change de voiture, elle glisse
       if (sc.init && t.id !== sc.suivi) sc.transition = 0;
       sc.suivi = t.id;
@@ -408,6 +470,56 @@ export function dessinerCourse(ctx: CanvasRenderingContext2D, lw: number, lh: nu
     ctx.stroke();
   }
 
+  // 5 bis. Voie des stands, muret et garages
+  const S = g.stands;
+  const lePit = (ecart: number, de: number, a: number): void => {
+    ctx.beginPath();
+    let premier = true;
+    for (let i = 0; i < tr.pts.length && tr.cumul[i] <= a; i++) {
+      const f = tr.cumul[i];
+      if (f < de) continue;
+      const d = (ecart < 0 ? ECART_STANDS * ecartStands(g, f) : ecart) * S.cote * W;
+      const [x, y] = tr.pts[i];
+      const [nx, ny] = g.normales[i];
+      if (premier) ctx.moveTo(x + nx * d, y + ny * d);
+      else ctx.lineTo(x + nx * d, y + ny * d);
+      premier = false;
+    }
+  };
+  lePit(-1, 0, S.sortie);
+  ctx.strokeStyle = "#e9e9ee";
+  ctx.lineWidth = W * 0.62;
+  ctx.stroke();
+  ctx.strokeStyle = motif(ctx, IMG.bitume, vue.camera === "circuit" ? 12 : 2.5, z);
+  ctx.lineWidth = W * 0.52;
+  ctx.stroke();
+  if (vue.camera !== "circuit") {
+    lePit(1.05, S.rampe * 1.6, S.sortie - S.rampe * 1.6); // muret des stands
+    ctx.lineCap = "butt";
+    ctx.strokeStyle = "#b9bcc4";
+    ctx.lineWidth = W * 0.09;
+    ctx.stroke();
+    ctx.lineCap = "round";
+    const prof = W * 0.5;
+    const pas = ((S.sortie - 3 * S.rampe) / NB_GARAGES) * g.long;
+    for (let i = 0; i < NB_GARAGES; i++) {
+      const f = fGarage(g, i);
+      const p = pointA(tr, f);
+      const ang = cap(tr, g, f);
+      const nx = -Math.sin(ang);
+      const ny = Math.cos(ang);
+      const d = (ECART_STANDS + 0.26) * S.cote * W + (S.cote * prof) / 2;
+      ctx.save();
+      ctx.translate(p.x + nx * d, p.y + ny * d);
+      ctx.rotate(ang);
+      ctx.fillStyle = "#2a2d35";
+      ctx.fillRect(-pas * 0.46, -prof / 2, pas * 0.92, prof);
+      ctx.fillStyle = vue.garages?.[i] ?? "#555";
+      ctx.fillRect(-pas * 0.46, (S.cote > 0 ? -1 : 1) * (prof / 2) - (S.cote > 0 ? 0 : W * 0.08), pas * 0.92, W * 0.08);
+      ctx.restore();
+    }
+  }
+
   // 6. Vibreurs rouge et blanc à la corde et à l'extérieur des virages
   ctx.lineCap = "butt";
   for (const cote of vue.camera === "circuit" ? [] : [-1, 1]) {
@@ -445,7 +557,7 @@ export function dessinerCourse(ctx: CanvasRenderingContext2D, lw: number, lh: nu
     const p = pointA(tr, a.f);
     const ang = cap(tr, g, a.f);
     const n = [-Math.sin(ang), Math.cos(ang)];
-    const dec = a.stand ? (vue.camera === "circuit" ? 1.2 : 1.5) : (sc.decalages.get(a.id) ?? 0);
+    const dec = a.pit ? ecartPit(a) : (sc.decalages.get(a.id) ?? 0);
     const x = p.x + n[0] * dec * W;
     const y = p.y + n[1] * dec * W;
     pos.set(a.id, { x, y, ang });
@@ -454,7 +566,7 @@ export function dessinerCourse(ctx: CanvasRenderingContext2D, lw: number, lh: nu
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(ang + Math.PI / 2); // l'image pointe vers le haut
-    if (vue.mouille && vue.camera !== "circuit" && !a.stand) {
+    if (vue.mouille && vue.camera !== "circuit" && !a.pit) {
       // gerbe d'eau derrière la voiture
       ctx.save();
       ctx.scale(1, 2);

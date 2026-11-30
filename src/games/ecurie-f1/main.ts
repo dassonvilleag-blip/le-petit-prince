@@ -1626,7 +1626,9 @@ function ecranCourse(sprint = false): void {
         const p = pil(v.pilote);
         const e = eq(v.ecurie);
         const moi = v.joueur ? " moi" : "";
-        const etat = v.auStand ? '<span class="pit">PIT</span>' : pastille(v.gomme);
+        // PIT tant que la voiture est dans la voie des stands (début du tour avec arrêt)
+        const dansLaVoie = v.auStand && progression(v, course.horloge) < ((v.perteStand ?? 0) + 0.09 * (v.fin - v.debut)) / (v.fin - v.debut);
+        const etat = dansLaVoie ? '<span class="pit">PIT</span>' : pastille(v.gomme);
         return `<li data-p="${v.pilote}" class="${moi}${v.abandon ? " ab" : ""}${v.pilote === suivie ? " suivie" : ""}"><span class="pos">${v.abandon ? "–" : i + 1}</span><i class="trait" style="--eq:${e.couleur}"></i><span class="code">${p.code}</span><span class="ecart">${ecartAuLeader(course, v, leader)}</span>${v.abandon ? "" : etat}</li>`;
       })
       .join("");
@@ -1659,6 +1661,7 @@ function ecranCourse(sprint = false): void {
     majInfos();
   });
 
+  const garages = ECURIES.map((e) => e.couleur);
   function dessiner(dt: number): void {
     const dpr = window.devicePixelRatio || 1;
     const lw = canvas.clientWidth;
@@ -1676,13 +1679,13 @@ function ecranCourse(sprint = false): void {
       .map((v) => {
         const e = eq(v.ecurie);
         const f = progression(v, course.horloge);
-        return { id: v.pilote, f, couleur: e.couleur, lisere: e.lisere, gomme: GOMMES[v.gomme].couleur, joueur: v.joueur, stand: v.auStand && (f < 0.06 || f > 0.94), code: pil(v.pilote).code };
+        return { id: v.pilote, f, couleur: e.couleur, lisere: e.lisere, gomme: GOMMES[v.gomme].couleur, joueur: v.joueur, stand: v.auStand ? { perte: v.perteStand ?? 0, duree: v.fin - v.debut, box: Math.max(0, ECURIES.findIndex((x) => x.id === v.ecurie)) } : null, code: pil(v.pilote).code };
       });
     // au-delà du direct, les voitures vont trop vite pour une caméra embarquée
     const vueCam: Camera = vitesse >= 1 ? "circuit" : camera;
     btnCam.classList.toggle("auto", vueCam !== camera);
     btnCam.title = vueCam !== camera ? "En accéléré, vue circuit automatique : repasse en 🎥 Direct pour la caméra" : "Changer de caméra";
-    dessinerCourse(ctx, lw, lh, dpr, tr, autos, { camera: vueCam, cible: suivie, mouille: m > 0, pluieForte: m === 2, securite: course.sc?.type === "SC" ? classementLive(course).find((v) => !v.abandon && v.arrivee === null)?.pilote : null }, scene, dt);
+    dessinerCourse(ctx, lw, lh, dpr, tr, autos, { camera: vueCam, cible: suivie, mouille: m > 0, pluieForte: m === 2, securite: course.sc?.type === "SC" ? classementLive(course).find((v) => !v.abandon && v.arrivee === null)?.pilote : null, garages }, scene, dt);
   }
 
   let avant = performance.now();
