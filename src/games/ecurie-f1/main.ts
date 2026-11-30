@@ -2,7 +2,8 @@
 // la course, la piste est redessinée à chaque image et le reste (classement,
 // panneaux des pilotes, fil des événements) cinq fois par seconde.
 
-import { ATTRS, SPRINTS, CALENDRIER, ECURIES, ECURIE_PAR_ID, PIECES, PILOTE_PAR_ID, PLAFOND, PRIMES, PROFILS, ROLES, type GrandPrix, type Piece, type Role } from "./data.ts";
+import { ATTRS, SPRINTS, CALENDRIER, ECURIES, ECURIE_PAR_ID, PIECES, PILOTE_PAR_ID, PROFILS, ROLES, type GrandPrix, type Piece, type Role } from "./data.ts";
+import { BONUS_ZONE, COMMISSIONS, DOMAINES, PROPOSITIONS, changerAudace, domaineAudace, niveauAudace, plafond, primeFOM, texteRelation } from "./politique.ts";
 import {
   GOMMES,
   SECS,
@@ -234,7 +235,7 @@ function ecranChoixEcurie(): void {
 
 type Section = "accueil" | "messages" | "ecurie" | "usine" | "finances" | "classements";
 let section: Section = "accueil";
-let onglet: "pilotes" | "ecuries" | "calendrier" | "historique" | "paddock" | "jeunes" = "pilotes";
+let onglet: "pilotes" | "ecuries" | "calendrier" | "historique" | "paddock" | "politique" | "jeunes" = "pilotes";
 let messageOuvert: number | null = null;
 let pieceOuverte: Piece | null = null;
 let toast = "";
@@ -567,15 +568,15 @@ function vueFinances(c: Carriere): string {
   const salaires = mesPilotes(c)
     .map((id) => `<li>${pil(id).nom} <b>${m$(c.pilotes[id].contrat.salaire)}/an</b></li>`)
     .join("");
-  const pcPlafond = (c.depensesPlafond / PLAFOND) * 100;
+  const pcPlafond = (c.depensesPlafond / plafond(c)) * 100;
   return `
     <div class="grille-accueil">
       <section class="panneau">
         <h3>Trésorerie</h3>
         <p class="gros ${c.tresorerie < 0 ? "neg" : ""}">${m$(c.tresorerie)}</p>
         <h3>Plafond budgétaire ${c.annee}</h3>
-        <p>${m$(c.depensesPlafond)} dépensés sur ${PLAFOND} M$ (${pcPlafond.toFixed(0)} %)</p>
-        ${barre(c.depensesPlafond, 0, PLAFOND, pcPlafond > 90 ? "#e8312f" : "var(--eq)")}
+        <p>${m$(c.depensesPlafond)} dépensés sur ${plafond(c)} M$ (${pcPlafond.toFixed(0)} %)</p>
+        ${barre(c.depensesPlafond, 0, plafond(c), pcPlafond > 90 ? "#e8312f" : "var(--eq)")}
         <p class="sous">Au-delà du plafond : amende de la FIA égale à deux fois le dépassement.</p>
       </section>
       <section class="panneau">
@@ -590,7 +591,7 @@ function vueFinances(c: Carriere): string {
         <h3>Salaires <small>pilotes hors plafond</small></h3>
         <ul class="simple">${salaires}<li>Staff clé (dans le plafond) <b>${m$(salairesStaff(c))}/an</b></li>${c.academie.length ? `<li>Académie <b>${m$(c.academie.length * COUT_ACADEMIE)}/an</b></li>` : ""}</ul>
         <h3>Primes FOM</h3>
-        <p class="sous">${m$(PRIMES[c.rangPrecedent - 1])} cette saison (P${c.rangPrecedent} l'an dernier), versés chaque mois.</p>
+        <p class="sous">${m$(primeFOM(c, c.rangPrecedent))} cette saison (P${c.rangPrecedent} l'an dernier), versés chaque mois.</p>
       </section>
     </div>
     <section class="panneau"><h3>Dernières opérations</h3><table class="compta">${derniers}</table></section>`;
@@ -628,7 +629,9 @@ function vueClassements(c: Carriere): string {
             ? historique(c)
             : onglet === "paddock"
               ? paddock(c)
-              : seriesJeunes(c);
+              : onglet === "politique"
+                ? vuePolitique(c)
+                : seriesJeunes(c);
   return `
     <nav class="onglets">
       <button data-o="pilotes" class="${onglet === "pilotes" ? "actif" : ""}">Pilotes</button>
@@ -636,6 +639,7 @@ function vueClassements(c: Carriere): string {
       <button data-o="calendrier" class="${onglet === "calendrier" ? "actif" : ""}">Calendrier</button>
       <button data-o="historique" class="${onglet === "historique" ? "actif" : ""}">Historique</button>
       <button data-o="paddock" class="${onglet === "paddock" ? "actif" : ""}">Paddock</button>
+      <button data-o="politique" class="${onglet === "politique" ? "actif" : ""}">Politique</button>
       <button data-o="jeunes" class="${onglet === "jeunes" ? "actif" : ""}">F2 / F3</button>
     </nav>
     <div class="tableau">${tableau}</div>`;
@@ -938,6 +942,43 @@ function seriesJeunes(c: Carriere): string {
   }).join("") + `<p class="sous">🎓 : pilote de notre académie.</p>`;
 }
 
+function vuePolitique(c: Carriere): string {
+  const p = c.politique;
+  if (!p) return `<p class="vide">La politique de la F1 s'ouvre après le premier Grand Prix.</p>`;
+  const primes = { normal: "standard", egal: "resserrées (plus équitables)", merite: "étalées (au mérite)" }[p.regles.primes];
+  const fermees = [...p.renforces.map((d) => `${DOMAINES[d].nom} (règlement)`), ...p.interdits.map((d) => `${DOMAINES[d].nom} (directive, cette saison)`)];
+  const attente = p.enAttente.map((id) => PROPOSITIONS.find((x) => x.id === id)!.effet);
+  const vote = p.vote ? PROPOSITIONS.find((x) => x.id === p.vote!.prop)! : null;
+  const prochaine = COMMISSIONS.find((g) => g >= c.gpIndex);
+  const n = niveauAudace(c);
+  const dom = domaineAudace(c);
+  const NIVEAUX = ["Stricte", "À la limite", "Agressive"];
+  const risque = ["Aucun risque de réclamation, aucun gain.", `+${BONUS_ZONE.toFixed(1).replace(".", ",")} de note voiture, risque de réclamation modéré.`, `+${(2 * BONUS_ZONE).toFixed(1).replace(".", ",")} de note voiture, risque de réclamation élevé et disqualification probable si on est pris.`][n];
+  const relations = Object.entries(p.relations)
+    .sort((a, b) => b[1] - a[1])
+    .map(([id, v]) => `<tr><td><i class="pastille-eq" style="background:${eq(id).couleur}"></i>${eq(id).nom}${p.dettes.includes(id) ? ` <small class="disc">(on leur doit un service)</small>` : ""}</td><td>${barre(v, -50, 50, v >= 8 ? "#2fbf71" : v > -8 ? "#d4d43a" : "#e8312f")}</td><td>${texteRelation(v)}</td></tr>`)
+    .join("");
+  const histo = p.historique.slice(0, 12).map((h) => `<li><b>${h.annee}</b> · ${h.texte}</li>`).join("");
+  return `
+    <section class="panneau"><h3>Règlement en vigueur</h3>
+      <p>Plafond budgétaire : <b>${plafond(c)} M$</b> · Primes de la F1 : <b>${primes}</b></p>
+      <p class="sous">Zones grises fermées : ${fermees.length ? fermees.join(", ") : "aucune"}.</p>
+      ${attente.length ? `<p class="sous">Adopté, en vigueur la saison prochaine : ${attente.join(" ; ")}.</p>` : ""}
+    </section>
+    <section class="panneau"><h3>Commission F1</h3>
+      ${vote ? `<p>Vote en cours : <b>${vote.titre}</b>${p.vote!.choix ? ` · notre vote : ${p.vote!.choix === "abst" ? "abstention" : p.vote!.choix}${p.vote!.campagne ? " (campagne en cours)" : ""}` : " · à voter dans la messagerie"}</p>` : `<p class="sous">${prochaine !== undefined ? `Prochaine réunion après le ${prochaine}ᵉ Grand Prix.` : "Plus de réunion cette saison."} Trois votes par saison : la FIA, la F1 et au moins 6 écuries sur 11.</p>`}
+    </section>
+    <section class="panneau"><h3>Notre lecture du règlement <small>${dom ? DOMAINES[dom].nom : "aucune zone grise exploitée"}</small></h3>
+      <div class="efforts">${NIVEAUX.map((x, i) => `<button data-audace="${i}" class="${n === i ? "actif" : ""}">${x}</button>`).join("")}</div>
+      <p class="sous">${risque} Chaque cran coûte 2 M$ de développement (dans le plafond). Une directive technique peut tout effacer.</p>
+    </section>
+    <section class="panneau"><h3>Relations avec les autres écuries</h3>
+      <table><tbody>${relations}</tbody></table>
+      <p class="sous">Elles pèsent sur les votes et sur le risque de réclamations contre nous. On se souvient des votes, des réclamations et des services rendus.</p>
+    </section>
+    <section class="panneau"><h3>Historique</h3>${histo ? `<ul>${histo}</ul>` : `<p class="vide">Rien pour l'instant.</p>`}</section>`;
+}
+
 function paddock(c: Carriere): string {
   const lignes = ECURIES.map((e) => {
     const p = profil(e.id);
@@ -1025,6 +1066,11 @@ function brancherVue(c: Carriere): void {
     if (refus) toast = refus;
     sauver(c);
     ecranQG("usine");
+  });
+  clic("[data-audace]", (b) => {
+    toast = changerAudace(c, Number(b.dataset.audace));
+    sauver(c);
+    ecranQG("classements");
   });
   clic("[data-o]", (b) => {
     onglet = b.dataset.o as typeof onglet;

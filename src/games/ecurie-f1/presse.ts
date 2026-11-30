@@ -5,7 +5,8 @@
 // (moral des pilotes, confiance du propriétaire, réputation, sponsors) et
 // donne un titre dans la presse.
 
-import { CALENDRIER, ECURIES, ECURIE_PAR_ID, PILOTE_PAR_ID, PLAFOND, SPRINTS } from "./data.ts";
+import { CALENDRIER, ECURIES, ECURIE_PAR_ID, PILOTE_PAR_ID, SPRINTS } from "./data.ts";
+import { plafond } from "./politique.ts";
 import { classementEcuries, type Carriere } from "./state.ts";
 import { choisir, hasard, poster } from "./outils.ts";
 import { mesPilotesIds } from "./equipe.ts";
@@ -231,7 +232,7 @@ export function questionsAvantGP(c: Carriere): Question[] {
         ],
       }),
     },
-    c.depensesPlafond > PLAFOND * 0.8 && {
+    c.depensesPlafond > plafond(c) * 0.8 && {
       cle: "plafond",
       poids: 2,
       q: () => ({

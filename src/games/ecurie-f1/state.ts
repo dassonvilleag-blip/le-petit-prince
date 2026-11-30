@@ -31,6 +31,7 @@ import { confianceInitiale, directeursInitiaux, directionApresCourse, directionF
 import { BASE } from "./monde.ts";
 import { argentApresCourse, argentFinDeSaison, finDeMois, repondreSponsor, semaineArgent, sponsorsInitiaux } from "./argent.ts";
 import { initEssais, lancerEssais, revelerCaches, type Essais } from "./brouillard.ts";
+import { initPolitique, politiqueApresCourse, politiqueFinDeSaison, repondreReclamation, repondreVote, type Politique } from "./politique.ts";
 
 export const CLE = "ecurie-f1:carriere";
 
@@ -191,6 +192,8 @@ export interface Carriere {
   packAchete?: number; // saison où le pack du partenaire a été acheté
   // brouillard de performance (essais d'hiver, hiérarchie floue en début de saison)
   essais?: Essais;
+  // politique de la F1 (Commission, zones grises, réclamations, directives)
+  politique?: Politique;
 }
 
 export interface Joueur {
@@ -275,6 +278,7 @@ export function nouvelleCarriere(ecurie: string, joueur: Joueur = JOUEUR_DEFAUT)
   initProduction(c);
   sponsorsInitiaux(c, rangs[ecurie]);
   initEssais(c);
+  initPolitique(c);
   messagesDeBienvenue(c);
   proposerGuide(c);
   return c;
@@ -346,6 +350,7 @@ export function charger(): Carriere | null {
         const encours = c.gpIndex > 0 || c.resultats.length > 0;
         initEssais(c, encours, encours && c.resultats.length >= 3);
       }
+      initPolitique(c);
       enregistrerIdentites(c);
       return c;
     }
@@ -468,6 +473,8 @@ export function agir(c: Carriere, idMessage: number, code: string): void {
   if (type === "guide") repondreGuide(c, choix === "oui");
   if (type === "deleg") m.fait = repondreDemande(c, Number(id), choix === "oui");
   if (type === "retenir") m.fait = repondreRetenir(c, id, choix === "oui");
+  if (type === "vote") repondreVote(c, id, choix === "oui");
+  if (type === "reclam") m.fait = repondreReclamation(c, id, choix);
   if (!m.fait) m.fait = m.actions?.find((a) => a.code === code)?.label ?? "fait";
   sauver(c);
 }
@@ -513,6 +520,7 @@ export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, re
   const bilan = miens.map((l) => `${PILOTE_PAR_ID.get(l.pilote)!.nom} : ${l.position ? `P${l.position}` : `abandon (${l.abandon})`}${l.points ? `, ${l.points} pts` : ""}`).join("\n");
   poster(c, "Débriefing", `${CALENDRIER[i].nom} : le bilan`, `${bilan}\nNous sommes P${rang} au championnat constructeurs avec ${points} points.${accidents ? "\nLes réparations après accident sont passées dans le budget." : ""}`);
   revelerCaches(c);
+  politiqueApresCourse(c);
   sauver(c);
 }
 
@@ -612,6 +620,7 @@ export function saisonSuivante(c: Carriere): void {
   c.rangPrecedent = rang + 1;
   const grandReglement = (c.annee + 1) % 4 === 2;
   const texteVoiture = nouvellesVoitures(c, grandReglement);
+  const reglesNouvelles = politiqueFinDeSaison(c, grandReglement);
   c.annee++;
   c.gpIndex = 0;
   c.resultats = [];
@@ -621,6 +630,7 @@ export function saisonSuivante(c: Carriere): void {
   c.date = `${c.annee}-01-12`;
   initEssais(c); // nouveau brouillard de pré-saison : hiérarchie à redécouvrir
   poster(c, "Direction technique", grandReglement ? `Nouveau règlement technique ${c.annee}` : `La voiture ${c.annee} est prête`, grandReglement ? `La FIA a changé le règlement : toutes les voitures repartent presque de zéro, la hiérarchie peut être bouleversée. Le travail fait en avance compte double. ${texteVoiture}` : `Les écarts se resserrent avec la nouvelle voiture, comme chaque hiver. ${texteVoiture}`, { important: true });
+  if (reglesNouvelles.length) poster(c, "FIA", `Le règlement ${c.annee}`, `Décisions de la Commission F1 qui entrent en vigueur :\n${reglesNouvelles.map((l) => `• ${l}`).join("\n")}`, { important: true });
   if (mercato.length) poster(c, "Ressources humaines", `L'équipe ${c.annee}`, mercato.join("\n"), { important: true });
   fixerObjectif(c);
   if (!c.licencie) poster(c, patron(c), `Saison ${c.annee}`, `On a fini P${rang + 1} l'an dernier. Tes objectifs pour cette saison :

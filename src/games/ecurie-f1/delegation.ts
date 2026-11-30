@@ -2,7 +2,8 @@
 // au membre du staff concerné. Il agit selon son niveau, te demande ton
 // accord pour les grosses décisions et t'envoie un rapport chaque mois.
 
-import { PIECES, PLAFOND, type Piece, type Role } from "./data.ts";
+import { PIECES, type Piece, type Role } from "./data.ts";
+import { plafond } from "./politique.ts";
 import type { Carriere } from "./state.ts";
 import { MOIS } from "./outils.ts";
 import { choisir, hasard, m$, poster } from "./outils.ts";
@@ -91,7 +92,7 @@ function deleguerRD(c: Carriere): void {
   const dt = c.staff.dt;
   if (!dt) return;
   const n = note(c, "dt");
-  const reste = PLAFOND - c.depensesPlafond;
+  const reste = plafond(c) - c.depensesPlafond;
   // voiture de l'an prochain : plus tôt et plus fort avant un nouveau règlement
   const grand = (c.annee + 1) % 4 === 2;
   const effort = grand ? (c.gpIndex >= 8 ? 0.5 : 0.25) : c.gpIndex >= 16 ? 0.25 : 0;
