@@ -7,7 +7,7 @@
   - site `https://dassonvilleag-blip.github.io/le-petit-prince/games/ecurie-f1/`.
 - Stack : Vite 6 + TypeScript strict, Canvas 2D, aucune dépendance à l'exécution.
 - Code dans `src/games/ecurie-f1/`, page dans `games/ecurie-f1/index.html`.
-- Tests : `npm test` (node --experimental-strip-types --test), 294 tests verts.
+- Tests : `npm test` (node --experimental-strip-types --test), 296 tests verts.
 - Build : `npm run build`.
 - Pour vérifier les types du jeu sans le bruit des autres jeux :
   `npx tsc --noEmit -p . | grep ecurie-f1 | grep -v /test/`
@@ -80,7 +80,7 @@
 - ✅ **Alchimie pilote–ingénieur** (fait le 30/11) : `alchimie.ts`, rodage +0,03 s/tour sur 3 courses, puis jusqu'à −0,06 s/tour après 2 saisons ; séparer un duo de 24+ courses coûte du moral. Branché dans `attrsCourse`.
 - ✅ **Débriefing télémétrie** (fait le 30/11) : `telemetrie.ts` (sim.ts note un `journal` par tour : usure, gomme, arrêt, neutralisation), graphique SVG des temps au tour, relais, analyse du stratège (rythme pur vs vainqueur, équipiers, dégradation hors pluie, timing des arrêts vs neutralisations). Écran de résultats + onglet Classements › Télémétrie (`c.telemetrie` = dernier GP).
 - ✅ **Radio vivante** (fait le 30/11) : sim.ts (`radioVivante`, `radioArrivee`, refus de consigne selon `AttrCourse.caractere`, colère après arrêt raté / blocage / micro-management en fin de course), `radio.ts` (tempérament par pilote, `caractere` = tempérament + moral bas + n°2 + tension, feuilleton après une consigne refusée : sanctionner / défendre / fermer les yeux).
-7. **Paddock vivant sur des décennies :** rachats d'écuries, nouveaux entrants, départ d'un constructeur, pilotes qui deviennent team principals.
+- ✅ **Paddock vivant** (fait le 30/11) : `paddock.ts`. Les changements de la carrière (`c.paddock` : identités, profils, tailles) sont rejoués par-dessus data.ts/monde.ts via `appliquerPaddock(c)` (au chargement ; `appliquerPaddock()` sans argument restaure la base, appelé par `nouvelleCarriere` et l'écran de choix). Chaque hiver : 12 % rachat d'une écurie modeste (acheteurs fictifs, renommée, plus grande, +1,2 sur les pièces), 5 % annonce de départ d'un motoriste (≤ 2 clients, effectif 2 ans après, clients basculés), anciens pilotes de 33 ans et plus → `tpLibres` (30 %). Onglet Paddock : ex-nom, motoristes, chronique.
 8. **Documentaire de fin de saison** façon Drive to Survive (moments forts mis en scène).
 9. **Records et Hall of Fame :** plus jeune vainqueur, séries, palmarès du joueur comparé aux légendes (Ron Dennis, Jean Todt).
 
