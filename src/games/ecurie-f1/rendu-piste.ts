@@ -27,7 +27,38 @@ export interface Vue {
 }
 
 // La voiture de sécurité, vue du dessus (GT de série, rampe de gyrophares).
+// Gyrophares de l'image (repère 0-1) : gauche et droite, en alternance.
+const GYROS: [number, number, number, number][] = [
+  [0.339, 0.6, 0.441, 0.649],
+  [0.638, 0.6, 0.742, 0.649],
+];
 function dessinerSecurite(ctx: CanvasRenderingContext2D, long: number, temps: number): void {
+  const im = IMG.securite;
+  if (pret(im)) {
+    const larg = long * (im.naturalWidth / im.naturalHeight);
+    ctx.drawImage(im, -larg / 2, -long / 2, larg, long);
+    ctx.shadowColor = "transparent";
+    const allume = Math.floor(temps / 220) % 2;
+    GYROS.forEach(([x0, y0, x1, y1], i) => {
+      const x = -larg / 2 + x0 * larg;
+      const y = -long / 2 + y0 * long;
+      const w = (x1 - x0) * larg;
+      const h = (y1 - y0) * long;
+      if (i !== allume) {
+        ctx.fillStyle = "rgba(45,28,0,.75)"; // éteint
+        ctx.fillRect(x, y, w, h);
+        return;
+      }
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, long * 0.35);
+      halo.addColorStop(0, "rgba(255,170,0,.55)");
+      halo.addColorStop(1, "rgba(255,170,0,0)");
+      ctx.fillStyle = halo;
+      ctx.fillRect(cx - long * 0.35, cy - long * 0.35, long * 0.7, long * 0.7);
+    });
+    return;
+  }
   const l = long;
   const w = long * 0.42;
   ctx.fillStyle = "#11161c";
@@ -68,7 +99,7 @@ function charger(n: string): HTMLImageElement {
   i.src = BASE + n;
   return i;
 }
-const IMG = { voiture: charger("voiture.webp"), bitume: charger("bitume.webp"), herbe: charger("herbe.webp"), gravier: charger("gravier.webp") };
+const IMG = { voiture: charger("voiture.webp"), bitume: charger("bitume.webp"), herbe: charger("herbe.webp"), gravier: charger("gravier.webp"), securite: charger("securite.webp") };
 const pret = (i: HTMLImageElement) => i.complete && i.naturalWidth > 0;
 
 // ——— Livrées ———
@@ -484,7 +515,7 @@ export function dessinerCourse(ctx: CanvasRenderingContext2D, lw: number, lh: nu
       ctx.shadowOffsetX = 2 * dpr;
       ctx.shadowOffsetY = 2 * dpr;
     }
-    dessinerSecurite(ctx, V.auto * 0.85, performance.now());
+    dessinerSecurite(ctx, V.auto * 0.9, performance.now()); // une GT est un peu plus courte qu'une F1
     ctx.restore();
   }
 
