@@ -273,7 +273,7 @@ export function dessinerCourse(ctx: CanvasRenderingContext2D, lw: number, lh: nu
 
   // 4. Bacs à graviers à l'extérieur des virages
   if (vue.camera !== "circuit") {
-    ctx.strokeStyle = motif(ctx, IMG.gravier, 3);
+    ctx.strokeStyle = motif(ctx, IMG.gravier, 1.3);
     ctx.lineWidth = W * 1.6;
     ctx.lineCap = "butt";
     for (const [d, a] of virages) {
