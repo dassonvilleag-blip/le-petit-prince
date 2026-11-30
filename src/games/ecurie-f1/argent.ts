@@ -2,7 +2,8 @@
 // sponsors (contrats, objectifs, satisfaction, offres).
 
 import { noteCommercial } from "./staff.ts";
-import { CALENDRIER, ECONOMIE, MARQUES, PLAFOND, PRIMES } from "./data.ts";
+import { CALENDRIER, ECONOMIE, MARQUES } from "./data.ts";
+import { plafond, primeFOM } from "./politique.ts";
 import { COUT_ACADEMIE, salairePilotes, salairesStaff } from "./equipe.ts";
 import type { Carriere, ContratSponsor } from "./state.ts";
 import { ajouterJours, choisir, ecrire, entre, hasard, m$, poster } from "./outils.ts";
@@ -56,7 +57,7 @@ export function masseSalarialePilotes(c: Carriere): number {
 export function finDeMois(c: Carriere, mois: string): void {
   const avant = c.tresorerie;
   for (const s of c.sponsors) ecrire(c, `Sponsor ${s.nom}`, s.valeur / 12, "Sponsors", false);
-  ecrire(c, "Primes de la FOM", PRIMES[c.rangPrecedent - 1] / 12, "Primes FOM", false);
+  ecrire(c, "Primes de la FOM", primeFOM(c, c.rangPrecedent) / 12, "Primes FOM", false);
   ecrire(c, "Salaires des pilotes", -masseSalarialePilotes(c) / 12, "Salaires pilotes", false);
   ecrire(c, "Salaires du staff clé", -salairesStaff(c) / 12, "Salaires staff", true);
   if (c.academie.length) ecrire(c, "Académie de jeunes pilotes", (-c.academie.length * COUT_ACADEMIE) / 12, "Académie", false);
@@ -65,16 +66,16 @@ export function finDeMois(c: Carriere, mois: string): void {
     c,
     "Direction financière",
     `Bilan financier : ${mois}`,
-    `Rentrées du mois (sponsors, primes) et salaires des pilotes : ${m$(solde, true)}.\nTrésorerie : ${m$(c.tresorerie)}.\nPlafond budgétaire consommé : ${m$(c.depensesPlafond)} sur ${PLAFOND} M$.`,
+    `Rentrées du mois (sponsors, primes) et salaires des pilotes : ${m$(solde, true)}.\nTrésorerie : ${m$(c.tresorerie)}.\nPlafond budgétaire consommé : ${m$(c.depensesPlafond)} sur ${plafond(c)} M$.`,
   );
 }
 
 export function semaineArgent(c: Carriere, f: number, rang: number): void {
   ecrire(c, "Salaires du personnel", -(ECONOMIE[c.ecurie].masseSalariale - 0.25) * f, "Salaires staff", true);
 
-  if (!c.alertePlafond && c.depensesPlafond > PLAFOND * 0.9) {
+  if (!c.alertePlafond && c.depensesPlafond > plafond(c) * 0.9) {
     c.alertePlafond = true;
-    poster(c, "Direction financière", "Attention au plafond budgétaire", `Nous avons déjà dépensé ${m$(c.depensesPlafond)} sur les ${PLAFOND} M$ autorisés cette saison. Au-delà, la FIA nous infligera une amende. Prudence sur les nouveaux projets.`, { important: true });
+    poster(c, "Direction financière", "Attention au plafond budgétaire", `Nous avons déjà dépensé ${m$(c.depensesPlafond)} sur les ${plafond(c)} M$ autorisés cette saison. Au-delà, la FIA nous infligera une amende. Prudence sur les nouveaux projets.`, { important: true });
   }
   if (c.tresorerie < 0 && !c.alerteTresorerie) {
     c.alerteTresorerie = true;
@@ -155,11 +156,11 @@ export function argentApresCourse(c: Carriere, podiums: number, accidents: numbe
 
 export function argentFinDeSaison(c: Carriere, rangFinal: number, points: number): void {
   // contrôle du plafond
-  if (c.depensesPlafond > PLAFOND) {
-    const depassement = c.depensesPlafond - PLAFOND;
+  if (c.depensesPlafond > plafond(c)) {
+    const depassement = c.depensesPlafond - plafond(c);
     const amende = depassement * 2;
     ecrire(c, "Amende FIA (plafond budgétaire)", -amende, "Amende", false);
-    poster(c, "FIA", "Dépassement du plafond budgétaire", `L'écurie a dépensé ${m$(c.depensesPlafond)} pour un plafond de ${PLAFOND} M$. Amende : ${m$(amende)}.`, { important: true });
+    poster(c, "FIA", "Dépassement du plafond budgétaire", `L'écurie a dépensé ${m$(c.depensesPlafond)} pour un plafond de ${plafond(c)} M$. Amende : ${m$(amende)}.`, { important: true });
   }
   // sponsors en fin de contrat
   for (const s of [...c.sponsors]) {

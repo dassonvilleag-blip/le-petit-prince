@@ -4,7 +4,8 @@
 // principals des écuries rivales vivent aussi : ils sont jugés, limogés et
 // remplacés, et c'est souvent comme ça que des postes s'ouvrent pour toi.
 
-import { CALENDRIER, ECONOMIE, ECURIES, ECURIE_PAR_ID, NOMS, PILOTE_PAR_ID, PLAFOND, PRENOMS } from "./data.ts";
+import { CALENDRIER, ECONOMIE, ECURIES, ECURIE_PAR_ID, NOMS, PILOTE_PAR_ID, PRENOMS } from "./data.ts";
+import { plafond } from "./politique.ts";
 import type { Carriere } from "./state.ts";
 import { choisir, entre, hasard, minuscule, poster } from "./outils.ts";
 import { heuresParSemaine } from "./usine.ts";
@@ -84,7 +85,7 @@ export function atteinte(c: Carriere, o: Objectif): number {
       return r <= o.cible ? Math.min(1.4, 1 + (o.cible - r) * 0.15) : Math.max(0, 1 - (r - o.cible) * 0.35);
     }
     case "finances":
-      if (c.depensesPlafond > PLAFOND) return 0;
+      if (c.depensesPlafond > plafond(c)) return 0;
       return c.tresorerie >= o.cible ? 1 : Math.max(0, 1 - (o.cible - c.tresorerie) / 25);
     case "jeunes":
       return mesPilotesIds(c).some((id) => c.annee - c.pilotes[id].naissance <= o.cible) ? 1 : 0;

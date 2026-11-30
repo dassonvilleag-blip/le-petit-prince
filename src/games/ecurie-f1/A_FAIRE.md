@@ -7,7 +7,7 @@
   - site `https://dassonvilleag-blip.github.io/le-petit-prince/games/ecurie-f1/`.
 - Stack : Vite 6 + TypeScript strict, Canvas 2D, aucune dépendance à l'exécution.
 - Code dans `src/games/ecurie-f1/`, page dans `games/ecurie-f1/index.html`.
-- Tests : `npm test` (node --experimental-strip-types --test), 262 tests verts.
+- Tests : `npm test` (node --experimental-strip-types --test), 279 tests verts.
 - Build : `npm run build`.
 - Pour vérifier les types du jeu sans le bruit des autres jeux :
   `npx tsc --noEmit -p . | grep ecurie-f1 | grep -v /test/`
@@ -46,6 +46,12 @@
 - `production.ts` : CFD et ATR, pièces de rechange, livraison des évolutions, partenariats techniques.
 - `usine.ts`, `argent.ts`, `equipe.ts`, `presse.ts` (~25 sujets sans redite), `guide.ts` (guide de démarrage en 7 messages).
 - `brouillard.ts` : le brouillard de performance. Biais de perception par écurie tirés d'une graine stable (rejouable), essais d'hiver à Bahreïn, rivaux qui cachent leur jeu, estimation qui converge vers la vérité en 4 courses. `perfEstimee` / `hierarchieEstimee` sont ce que l'accueil affiche ; `perfEquipe` reste la vérité.
+- `politique.ts` : la politique de la F1.
+  - Commission F1 après les GP 4, 11 et 18 : proposition tirée de PROPOSITIONS (plafond ±10, primes resserrées/au mérite, rattrapage moteur, tests renforcés par domaine). Adoptée si FIA+F1 et 6 écuries sur 11 (8 si la FIA est réservée). Effet à la saison suivante (`enAttente` → `politiqueFinDeSaison`).
+  - Campagne : rallie les indécis qui nous apprécient → `dettes` (ils attendent notre vote plus tard, −15 si on les lâche).
+  - Zones grises (`zones[ecurie]`, domaines avant/arrière/plancher/énergie, niveau 1-2) : +0,5 note voiture par niveau via `bonusZone` dans `perfEquipe`. Le joueur règle la sienne (Stricte/À la limite/Agressive).
+  - Indices de nos ingénieurs → réclamation (disqualification du dernier GP via `disqualifier`), clarification (directive technique pour tous) ou rien. Réclamations des rivaux contre nous selon notre audace et nos relations. Directives spontanées (`tds`).
+  - Règles dynamiques : utiliser `plafond(c)` et `primeFOM(c, rang)`, jamais PLAFOND/PRIMES en direct.
 - `main.ts` : tous les écrans (~1900 lignes).
 
 ## Déjà fait (en ligne)
@@ -63,11 +69,8 @@
 ## Reste à faire
 ### A. Idées « sensationnelles » (promises au joueur, à faire dans cet ordre)
 - ✅ **Brouillard de performance** (fait le 27/11) : essais d'hiver à Bahreïn, hiérarchie floue qui se dissipe en 4 courses, rivaux qui cachent leur jeu. Voir `brouillard.ts`.
-1. **Politique de la F1 :**
-   - Commission F1 où l'on vote des règles (alliances, marchandages) ;
-   - réclamations contre un rival (aileron flexible…) jugées par la FIA ;
-   - directives techniques.
-2. **Enquêtes de la FIA :**
+- ✅ **Politique de la F1** (fait le 30/11) : Commission F1 (3 votes/saison, campagne + dettes de service), zones grises (rivaux et nous), réclamations, directives techniques, relations. Voir `politique.ts` et l'onglet Classements › Politique.
+2. **Enquêtes de la FIA :** (s'appuyer sur `politique.ts` : `plafond(c)`, relations, historique)
    - dépassement du plafond budgétaire, avec des sanctions graduées (amende, heures de soufflerie retirées, points) ;
    - ingénieur débauché qui arrive avec des données de son ancienne écurie.
 3. **Marché des pilotes enrichi :**

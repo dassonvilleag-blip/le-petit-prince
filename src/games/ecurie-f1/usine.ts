@@ -8,6 +8,7 @@ import type { Perf } from "./sim.ts";
 import type { Carriere, Projet } from "./state.ts";
 import { choisir, ecrire, entre, hasard, poster } from "./outils.ts";
 import { facteurFlop, facteurRD } from "./equipe.ts";
+import { bonusZone } from "./politique.ts";
 
 export type Ambition = "petite" | "moyenne" | "majeure";
 export const AMBITIONS: Record<Ambition, { nom: string; semaines: number; cout: number; gain: [number, number]; flop: number; heures: number }> = {
@@ -57,7 +58,7 @@ export function notesVoiture(c: Carriere, id: string): { puissance: number; aero
 export function perfEquipe(c: Carriere, id: string, gp?: GrandPrix): { voiture: number; fiabilite: number } {
   const n = notesVoiture(c, id);
   const [wp, wa, wm] = gp ? PROFILS[gp.id] ?? [1 / 3, 1 / 3, 1 / 3] : [1 / 3, 1 / 3, 1 / 3];
-  return { voiture: wp * n.puissance + wa * n.aero + wm * n.meca, fiabilite: n.fiabilite };
+  return { voiture: wp * n.puissance + wa * n.aero + wm * n.meca + bonusZone(c, id), fiabilite: n.fiabilite };
 }
 
 export function perfPour(c: Carriere, gp: GrandPrix): Perf {
