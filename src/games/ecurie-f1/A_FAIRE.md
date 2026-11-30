@@ -7,7 +7,7 @@
   - site `https://dassonvilleag-blip.github.io/le-petit-prince/games/ecurie-f1/`.
 - Stack : Vite 6 + TypeScript strict, Canvas 2D, aucune dépendance à l'exécution.
 - Code dans `src/games/ecurie-f1/`, page dans `games/ecurie-f1/index.html`.
-- Tests : `npm test` (node --experimental-strip-types --test), 289 tests verts.
+- Tests : `npm test` (node --experimental-strip-types --test), 290 tests verts.
 - Build : `npm run build`.
 - Pour vérifier les types du jeu sans le bruit des autres jeux :
   `npx tsc --noEmit -p . | grep ecurie-f1 | grep -v /test/`
@@ -77,7 +77,7 @@
 - ✅ **Politique de la F1** (fait le 30/11) : Commission F1 (3 votes/saison, campagne + dettes de service), zones grises (rivaux et nous), réclamations, directives techniques, relations. Voir `politique.ts` et l'onglet Classements › Politique.
 - ✅ **Enquêtes de la FIA** (fait le 30/11) : audit du plafond l'hiver, verdict après le 6ᵉ GP (mineur/majeur, accord ou panel), rivaux audités aussi, espionnage dans les deux sens. Voir `enquetes.ts`.
 - ✅ **Marché des pilotes enrichi** (fait le 30/11) : agents (coriace/standard/arrangeant), pilotes payants, clauses de sortie (vedette dans une écurie hors top 4, vérifiée après le 12ᵉ GP), tension entre équipiers. Voir `marche.ts`.
-4. **Alchimie pilote–ingénieur de course :** bonus quand un duo dure, malus quand on le sépare.
+- ✅ **Alchimie pilote–ingénieur** (fait le 30/11) : `alchimie.ts`, rodage +0,03 s/tour sur 3 courses, puis jusqu'à −0,06 s/tour après 2 saisons ; séparer un duo de 24+ courses coûte du moral. Branché dans `attrsCourse`.
 5. **Débriefing avec télémétrie :** courbes des temps au tour, comparaison des deux pilotes, usure, analyse du stratège.
 6. **Radio vivante :** pilote énervé, « Leave me alone », consigne refusée, avec des effets sur le moral et la presse.
 7. **Paddock vivant sur des décennies :** rachats d'écuries, nouveaux entrants, départ d'un constructeur, pilotes qui deviennent team principals.

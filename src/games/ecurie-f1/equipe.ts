@@ -19,6 +19,7 @@ import {
 } from "./data.ts";
 import type { AttrCourse } from "./sim.ts";
 import { rangsActuels, type Carriere } from "./state.ts";
+import { effetAlchimie } from "./alchimie.ts";
 import { agentDe, bonusNegociation, facteurContre, signature } from "./marche.ts";
 import { STAFF_REEL, type StaffReel } from "./monde.ts";
 import { noteRival } from "./staff.ts";
@@ -210,6 +211,7 @@ export function attrsCourse(c: Carriere, id: string): AttrCourse {
     bonus += (65 - p.moral) * 0.004;
     bonus -= (noteStaff(c, siege === 0 ? "inge1" : "inge2") - 12) * 0.015;
     bonus += retardPilote(c, id); // évolution pas encore montée, pièces de rechange manquantes
+    bonus += effetAlchimie(c, id); // complicité avec son ingénieur de course
   }
   return {
     qualif: a.qualif * 5,

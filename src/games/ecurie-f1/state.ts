@@ -32,6 +32,7 @@ import { BASE } from "./monde.ts";
 import { argentApresCourse, argentFinDeSaison, finDeMois, repondreSponsor, semaineArgent, sponsorsInitiaux } from "./argent.ts";
 import { initEssais, lancerEssais, revelerCaches, type Essais } from "./brouillard.ts";
 import { enquetesApresCourse, enquetesFinDeSaison, initEnquetes, penalitePoints, repondreAudit, repondreDonnees, repondreFuite, type Enquetes } from "./enquetes.ts";
+import { alchimieApresCourse, initAlchimie, type Alchimie } from "./alchimie.ts";
 import { initMarche, marcheApresCourse, repondreTension, type Marche } from "./marche.ts";
 import { initPolitique, politiqueApresCourse, politiqueFinDeSaison, repondreReclamation, repondreVote, type Politique } from "./politique.ts";
 
@@ -200,6 +201,8 @@ export interface Carriere {
   enquetes?: Enquetes;
   // marché des pilotes : clauses de sortie, rivalité entre équipiers
   marche?: Marche;
+  // complicité pilote – ingénieur de course
+  alchimie?: Alchimie;
 }
 
 export interface Joueur {
@@ -287,6 +290,7 @@ export function nouvelleCarriere(ecurie: string, joueur: Joueur = JOUEUR_DEFAUT)
   initPolitique(c);
   initEnquetes(c);
   initMarche(c);
+  initAlchimie(c);
   messagesDeBienvenue(c);
   proposerGuide(c);
   return c;
@@ -360,6 +364,7 @@ export function charger(): Carriere | null {
       }
       initPolitique(c);
       initEnquetes(c);
+      initAlchimie(c);
       enregistrerIdentites(c);
       return c;
     }
@@ -536,6 +541,7 @@ export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, re
   politiqueApresCourse(c);
   enquetesApresCourse(c);
   marcheApresCourse(c, lignes, rangsActuels(c));
+  alchimieApresCourse(c, miens.map((l) => l.pilote));
   sauver(c);
 }
 
