@@ -175,10 +175,30 @@ const VUES: Record<Camera, { champ: number; piste: number; auto: number; joueur:
   tv: { champ: 5.2, piste: 1.0, auto: 0.6, joueur: 0.6 },
 };
 
-function motif(ctx: CanvasRenderingContext2D, i: HTMLImageElement, unites: number): CanvasPattern | string {
+// Les motifs de canvas n'ont pas de mipmaps : une texture très réduite
+// scintille. On prend une version déjà réduite à la bonne taille.
+const reduites = new Map<string, HTMLCanvasElement>();
+function reduite(i: HTMLImageElement, px: number): CanvasImageSource {
+  let taille = i.naturalWidth;
+  while (taille / 2 >= px && taille > 32) taille /= 2;
+  if (taille === i.naturalWidth) return i;
+  const cle = i.src + taille;
+  let cv = reduites.get(cle);
+  if (!cv) {
+    cv = document.createElement("canvas");
+    cv.width = cv.height = taille;
+    const x = cv.getContext("2d")!;
+    x.imageSmoothingQuality = "high";
+    x.drawImage(i, 0, 0, taille, taille);
+    reduites.set(cle, cv);
+  }
+  return cv;
+}
+function motif(ctx: CanvasRenderingContext2D, i: HTMLImageElement, unites: number, z: number): CanvasPattern | string {
   if (!pret(i)) return "#3b3d48";
-  const p = ctx.createPattern(i, "repeat")!;
-  p.setTransform(new DOMMatrix().scale(unites / i.naturalWidth));
+  const src = reduite(i, unites * z);
+  const p = ctx.createPattern(src, "repeat")!;
+  p.setTransform(new DOMMatrix().scale(unites / (src as HTMLCanvasElement).width));
   return p;
 }
 
@@ -260,7 +280,7 @@ export function dessinerCourse(ctx: CanvasRenderingContext2D, lw: number, lh: nu
   const champ = Math.max(lw, lh) / z;
 
   // 3. Herbe
-  ctx.fillStyle = pret(IMG.herbe) ? motif(ctx, IMG.herbe, Math.max(5, champ / 4)) : "#24492f";
+  ctx.fillStyle = pret(IMG.herbe) ? motif(ctx, IMG.herbe, Math.max(1.6, champ / 6), z) : "#24492f";
   ctx.fillRect(x0, y0, lw / z, lh / z);
   if (vue.mouille) {
     ctx.fillStyle = "rgba(10,25,30,.28)";
@@ -273,9 +293,8 @@ export function dessinerCourse(ctx: CanvasRenderingContext2D, lw: number, lh: nu
 
   // 4. Bacs à graviers à l'extérieur des virages
   if (vue.camera !== "circuit") {
-    ctx.strokeStyle = motif(ctx, IMG.gravier, 1.3);
-    ctx.lineWidth = W * 1.6;
-    ctx.lineCap = "butt";
+    ctx.strokeStyle = motif(ctx, IMG.gravier, 1.3, z);
+    ctx.lineWidth = W * 1.6; // bouts arrondis (le bout côté piste passe sous le bitume)
     for (const [d, a] of virages) {
       const s = Math.sign(g.sens.slice(d, a + 1).reduce((x, y) => x + y, 0)) || 1;
       chemin(ctx, tr, g, -s * W * 1.2, Math.max(0, d - 2), Math.min(tr.pts.length - 1, a + 3));
@@ -289,7 +308,7 @@ export function dessinerCourse(ctx: CanvasRenderingContext2D, lw: number, lh: nu
   ctx.strokeStyle = "#e9e9ee";
   ctx.lineWidth = W * 1.1;
   ctx.stroke();
-  ctx.strokeStyle = motif(ctx, IMG.bitume, vue.camera === "circuit" ? 12 : 2.5);
+  ctx.strokeStyle = motif(ctx, IMG.bitume, vue.camera === "circuit" ? 12 : 2.5, z);
   ctx.lineWidth = W;
   ctx.stroke();
   if (vue.mouille) {
