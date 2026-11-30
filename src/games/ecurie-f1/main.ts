@@ -4,6 +4,7 @@
 
 import { ATTRS, SPRINTS, CALENDRIER, ECURIES, ECURIE_PAR_ID, PIECES, PILOTE_PAR_ID, PROFILS, ROLES, type GrandPrix, type Piece, type Role } from "./data.ts";
 import { texteTemperament } from "./radio.ts";
+import { hallOfFame } from "./records.ts";
 import { genererDocumentaire, type Episode } from "./documentaire.ts";
 import { appliquerPaddock, exNom, lignesMotoristes } from "./paddock.ts";
 import { analyse, extraireTelemetrie, relais, svgTelemetrie } from "./telemetrie.ts";
@@ -1040,6 +1041,10 @@ function historique(c: Carriere): string {
         .map(([n, v]) => `<div><b>${v}</b><small>${n}</small></div>`)
         .join("")}
     </div>
+    ${c.records ? `<h3 class="titre-serie">Records de la F1</h3><table><thead><tr><th>Record</th><th>Valeur</th><th>Détenteur</th></tr></thead><tbody>${Object.values(c.records.liste).map((r) => `<tr class="${r.annee >= 2026 ? "moi" : ""}"><td>${r.titre}</td><td><b>${r.valeur}</b> ${r.unite}</td><td>${r.detenteur} <small class="disc">${r.annee}</small></td></tr>`).join("")}</tbody></table>` : ""}
+    <h3 class="titre-serie">Hall of Fame des directeurs d'écurie</h3><table><thead><tr><th>#</th><th>Directeur</th><th>Constructeurs</th><th>Pilotes</th></tr></thead><tbody>${hallOfFame(c).map((l, i) => `<tr class="${l.moi ? "moi" : ""}"><td>${i + 1}</td><td>${l.nom} <small class="disc">${l.ecurie}, ${l.periode}</small></td><td><b>${l.constructeurs}</b></td><td>${l.pilotes}</td></tr>`).join("")}</tbody></table>
+    <p class="sous">Titres remportés pendant leur mandat de team principal. Les records battus pendant ta carrière sont surlignés.</p>
+    <h3 class="titre-serie">Palmarès</h3>
     <table><thead><tr><th>Année</th><th>Champion du monde</th><th class="disc">Constructeurs</th><th>Nous</th></tr></thead><tbody>${saisons || `<tr><td colspan="4" class="vide">Aucune saison terminée pour l'instant.</td></tr>`}</tbody></table>`;
 }
 
