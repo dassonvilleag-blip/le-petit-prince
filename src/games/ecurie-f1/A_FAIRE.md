@@ -7,7 +7,7 @@
   - site `https://dassonvilleag-blip.github.io/le-petit-prince/games/ecurie-f1/`.
 - Stack : Vite 6 + TypeScript strict, Canvas 2D, aucune dépendance à l'exécution.
 - Code dans `src/games/ecurie-f1/`, page dans `games/ecurie-f1/index.html`.
-- Tests : `npm test` (node --experimental-strip-types --test), 279 tests verts.
+- Tests : `npm test` (node --experimental-strip-types --test), 285 tests verts.
 - Build : `npm run build`.
 - Pour vérifier les types du jeu sans le bruit des autres jeux :
   `npx tsc --noEmit -p . | grep ecurie-f1 | grep -v /test/`
@@ -52,6 +52,10 @@
   - Zones grises (`zones[ecurie]`, domaines avant/arrière/plancher/énergie, niveau 1-2) : +0,5 note voiture par niveau via `bonusZone` dans `perfEquipe`. Le joueur règle la sienne (Stricte/À la limite/Agressive).
   - Indices de nos ingénieurs → réclamation (disqualification du dernier GP via `disqualifier`), clarification (directive technique pour tous) ou rien. Réclamations des rivaux contre nous selon notre audace et nos relations. Directives spontanées (`tds`).
   - Règles dynamiques : utiliser `plafond(c)` et `primeFOM(c, rang)`, jamais PLAFOND/PRIMES en direct.
+- `enquetes.ts` : enquêtes de la FIA.
+  - Plafond : `argentFinDeSaison` → `ouvrirAudit` (plus d'amende immédiate) ; verdict après `GP_VERDICT` (6) : `sanctionPour` (mineur < 5 % : 2× le dépassement + soufflerie −10 % ; majeur : 3× + −20 % + points). Accepter l'accord ou contester (35 % allégé, sinon alourdi).
+  - Sanctions : `facteurSanctionATR` (appliqué dans `semaineUsine` au joueur et aux rivaux), `penalitePoints` (soustrait dans `classementEcuries`, remis à zéro chaque saison).
+  - Espionnage : `arriveeAvecDonnees` (recrue dt/aéro débauchée, 30 %) → exploiter (40 % de scandale : moitié des points + 20, 15 M$), prévenir le rival, ou détruire ; `departAvecDonnees` (25 %) → saisir la FIA (60 % prouvé) ou s'arranger.
 - `main.ts` : tous les écrans (~1900 lignes).
 
 ## Déjà fait (en ligne)
@@ -70,9 +74,7 @@
 ### A. Idées « sensationnelles » (promises au joueur, à faire dans cet ordre)
 - ✅ **Brouillard de performance** (fait le 27/11) : essais d'hiver à Bahreïn, hiérarchie floue qui se dissipe en 4 courses, rivaux qui cachent leur jeu. Voir `brouillard.ts`.
 - ✅ **Politique de la F1** (fait le 30/11) : Commission F1 (3 votes/saison, campagne + dettes de service), zones grises (rivaux et nous), réclamations, directives techniques, relations. Voir `politique.ts` et l'onglet Classements › Politique.
-2. **Enquêtes de la FIA :** (s'appuyer sur `politique.ts` : `plafond(c)`, relations, historique)
-   - dépassement du plafond budgétaire, avec des sanctions graduées (amende, heures de soufflerie retirées, points) ;
-   - ingénieur débauché qui arrive avec des données de son ancienne écurie.
+- ✅ **Enquêtes de la FIA** (fait le 30/11) : audit du plafond l'hiver, verdict après le 6ᵉ GP (mineur/majeur, accord ou panel), rivaux audités aussi, espionnage dans les deux sens. Voir `enquetes.ts`.
 3. **Marché des pilotes enrichi :**
    - agents durs en affaires ;
    - clauses de performance et de sortie ;

@@ -295,7 +295,7 @@ export function primeFOM(c: Carriere, rang: number): number {
 export function texteRelation(v: number): string {
   return v >= 25 ? "Alliés" : v >= 8 ? "Bonnes" : v > -8 ? "Neutres" : v > -25 ? "Tendues" : "Hostiles";
 }
-function changerRelation(p: Politique, id: string, d: number): void {
+export function changerRelation(p: Politique, id: string, d: number): void {
   if (p.relations[id] === undefined) return;
   p.relations[id] = Math.max(-50, Math.min(50, p.relations[id] + d));
 }
