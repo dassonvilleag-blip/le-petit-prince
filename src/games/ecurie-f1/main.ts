@@ -321,6 +321,9 @@ function ecranQG(s: Section = section): void {
 
 // ——— Accueil ———
 
+// Décors (images générées par l'utilisateur, dans public/ecurie-f1).
+const fond = (n: string): string => `--fond:url(${import.meta.env.BASE_URL}ecurie-f1/${n}.webp)`;
+
 function vueAccueil(c: Carriere): string {
   const e = eq(c.ecurie);
   const pilotes = classementPilotes(c);
@@ -348,7 +351,7 @@ function vueAccueil(c: Carriere): string {
       ? rangEstime(c, c.ecurie)
       : ECURIES.map((x) => ({ id: x.id, v: w.opts.perf![x.id].voiture })).sort((a, b) => b.v - a.v).findIndex((x) => x.id === c.ecurie) + 1;
     bloc = `
-      <section class="carte-gp">
+      <section class="carte-gp photo" style="${fond("bureau")}">
         <div class="cg-tete"><span class="drapeau">${gp.pays}</span>
           <div><h2>${gp.nom}</h2><p>${gp.lieu} · ${dateFr(dateGP(c, c.gpIndex))} · manche ${c.gpIndex + 1}/${CALENDRIER.length}${jours > 0 ? ` · dans ${jours} jour${jours > 1 ? "s" : ""}` : ""}</p></div>
         </div>
@@ -509,6 +512,7 @@ function vueUsine(c: Carriere): string {
     .join("");
 
   return `
+    <header class="bandeau photo" style="${fond("soufflerie")}"><div><h1>L'usine</h1><p>Bureau d'études, CFD et soufflerie : c'est ici que se gagne la saison prochaine.</p></div></header>
     <section class="panneau">
       <h3>La voiture <small>moteur ${eq(c.ecurie).moteur} : puissance ${n.puissance.toFixed(1)} · fiabilité ${n.fiabilite.toFixed(0)}</small></h3>
       <p class="sous">Clique sur « Développer » pour lancer un projet. La note et le rang comparent nos pièces à celles des 10 autres écuries.</p>
@@ -1256,7 +1260,7 @@ function ecranEssais(): void {
     : `<button class="btn-go" data-act="lancer">Lancer les essais ▶</button>`;
   app.innerHTML = `
     <section class="qualifs" style="--eq:${eq(c.ecurie).couleur}">
-      <header class="bandeau"><div><h1>${w.gp.pays} Essais libres</h1><p class="sous">Débutants en EL1 cette saison : ${c.fp1 ?? 0}/${EL1_REQUIS} (obligatoire, 2 par voiture)</p><p>${w.gp.nom}${sprint ? " · week-end SPRINT" : ""} · ${w.prevision}</p></div></header>
+      <header class="bandeau photo" style="${fond("garage")}"><div><h1>${w.gp.pays} Essais libres</h1><p class="sous">Débutants en EL1 cette saison : ${c.fp1 ?? 0}/${EL1_REQUIS} (obligatoire, 2 par voiture)</p><p>${w.gp.nom}${sprint ? " · week-end SPRINT" : ""} · ${w.prevision}</p></div></header>
       <section class="depart">
         <h3>Programme de chaque pilote</h3>
         <p class="sous">Réglages course : plus rapide le dimanche. Simulation de qualif : plus rapide sur un tour. Longs relais : moins d'usure, et on connaît la durée de vie des pneus. Un bon ingénieur de course rend chaque programme plus efficace.</p>
@@ -1354,7 +1358,7 @@ function ecranQualifs(): void {
     .join("");
   app.innerHTML = `
     <section class="qualifs" style="--eq:${eq(c.ecurie).couleur}">
-      <header class="bandeau"><div><h1>${w.gp.pays} Qualifications · ${SEANCES[n].nom}</h1><p>${w.gp.nom}${(w.meteo[1] ?? 0) > 0 ? " · piste mouillée 🌧️" : ""} · ${n === 0 ? "les 6 derniers sont éliminés" : n === 1 ? "encore 6 éliminés" : "les 10 meilleurs se battent pour la pole"}</p></div></header>
+      <header class="bandeau photo" style="${fond("garage")}"><div><h1>${w.gp.pays} Qualifications · ${SEANCES[n].nom}</h1><p>${w.gp.nom}${(w.meteo[1] ?? 0) > 0 ? " · piste mouillée 🌧️" : ""} · ${n === 0 ? "les 6 derniers sont éliminés" : n === 1 ? "encore 6 éliminés" : "les 10 meilleurs se battent pour la pole"}</p></div></header>
       <section class="depart">
         ${enLice.length ? `<h3>Prise de risque en ${SEANCES[n].nom}</h3><p class="sous">« À la limite » fait gagner un peu plus d'un dixième, mais une faute coûte la séance.</p>${choixRisque}` : `<h3>Nos deux pilotes sont éliminés</h3>`}
         <button class="btn-go" data-act="seance">Lancer la ${SEANCES[n].nom} ▶</button>
@@ -1414,7 +1418,7 @@ function ecranGrille(): void {
 
   app.innerHTML = `
     <section class="qualifs" style="--eq:${eq(c.ecurie).couleur}">
-      <header class="bandeau"><div><h1>${w.gp.pays} Grille de départ${sprint ? " du sprint" : ""}</h1><p>${w.gp.nom}${mouille ? " · piste mouillée 🌧️" : ""}${sprint ? ` · sprint de ${Math.ceil(w.gp.tours / 3)} tours, points aux 8 premiers` : ""}</p></div></header>
+      <header class="bandeau photo" style="${fond("garage")}"><div><h1>${w.gp.pays} Grille de départ${sprint ? " du sprint" : ""}</h1><p>${w.gp.nom}${mouille ? " · piste mouillée 🌧️" : ""}${sprint ? ` · sprint de ${Math.ceil(w.gp.tours / 3)} tours, points aux 8 premiers` : ""}</p></div></header>
       <section class="depart">
         <h3>Pneus de départ</h3>
         <p class="sous">${mouille ? "La piste est mouillée : intermédiaires ou pneus pluie." : sprint ? "Course courte, pas d'arrêt obligatoire : les tendres sont souvent le bon choix." : "Tendres = rapides mais s'usent vite. Durs = lents mais endurants. Sur piste sèche, il faut utiliser au moins 2 types de pneus secs pendant la course."}</p>
@@ -1754,7 +1758,7 @@ function ecranResultats(gp: GrandPrix, lignes: Ligne[], pole: string, record: { 
   const podium = lignes.slice(0, 3).map((l) => pil(l.pilote));
   app.innerHTML = `
     <section class="resultats" style="--eq:${eq(c.ecurie).couleur}">
-      <header class="bandeau"><div><h1>${gp.pays} ${gp.nom}</h1><p>${sprint ? "Résultat du sprint" : "Résultat de la course"}</p></div><div class="rang"><b>+${total}</b><small>pts pour ${eq(c.ecurie).nom}</small></div></header>
+      <header class="bandeau photo" style="${fond("muret")}"><div><h1>${gp.pays} ${gp.nom}</h1><p>${sprint ? "Résultat du sprint" : "Résultat de la course"}</p></div><div class="rang"><b>+${total}</b><small>pts pour ${eq(c.ecurie).nom}</small></div></header>
       <div class="podium">
         <div class="p2"><span>${podium[1]?.code ?? ""}</span><i>2</i></div>
         <div class="p1"><span>${podium[0]?.code ?? ""}</span><i>1</i></div>

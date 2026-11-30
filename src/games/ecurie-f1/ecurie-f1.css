@@ -1722,3 +1722,33 @@ svg.telemetrie { width: 100%; height: auto; display: block; color: inherit; }
 .btn-cam.auto {
   opacity: 0.55;
 }
+
+/* décors photo */
+.bandeau.photo {
+  min-height: 120px;
+  align-items: flex-end;
+  background:
+    linear-gradient(100deg, var(--eq) 0 10px, transparent 10px),
+    linear-gradient(90deg, rgba(12, 14, 20, 0.94) 0%, rgba(12, 14, 20, 0.7) 50%, rgba(12, 14, 20, 0.45) 100%),
+    var(--fond) center 40% / cover;
+}
+.bandeau.photo p {
+  color: #d9dce4;
+}
+.carte-gp.photo {
+  position: relative;
+  overflow: hidden;
+  padding-top: 120px;
+}
+.carte-gp.photo::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 240px;
+  background:
+    linear-gradient(180deg, rgba(12, 14, 20, 0.05) 0, rgba(12, 14, 20, 0.8) 60%, var(--panneau) 100%),
+    var(--fond) center 45% / cover;
+}
+.carte-gp.photo > * {
+  position: relative;
+}

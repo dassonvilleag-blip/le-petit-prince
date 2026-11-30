@@ -89,7 +89,7 @@
 ### D. Design (chantier ouvert le 30/11)
 Le joueur veut une course « comme F1 Manager ». Images générées par l'utilisateur avec Gemini (prompts : voiture vue du dessus blanche sur fond vert, textures, décors 16:9 ; sans logo ni texte), préparées par moi (détourage, WebP, textures rendues raccordables) dans `public/ecurie-f1/`.
 - ✅ Vue de course (`rendu-piste.ts`) : voiture blanche peinte en code aux couleurs de l'écurie (carrosserie = couleur, ailerons = liseré, suit les rachats du paddock), flancs des pneus à la couleur du composé, piste lissée (Catmull-Rom) texturée, vibreurs et bacs à graviers dans les virages détectés, pluie (bitume assombri + gerbes d'eau), 3 caméras (TV qui suit une voiture, hélico, circuit) + mini-carte ; clic sur le classement = suivre ce pilote. Vitesse « 🎥 Direct » (30 s/tour, par défaut) : au-delà, vue circuit forcée (×1 = 4 s/tour, trop rapide pour une caméra). Position latérale mise en scène (la sim ne la connaît pas).
-- Images prêtes non encore branchées : `garage.webp`, `bureau.webp`, `soufflerie.webp`, `muret.webp`, `voiture-3-4.webp` (référence pour une future 3D via Meshy).
+- ✅ Décors (`fond()` dans main.ts, classes `.bandeau.photo` / `.carte-gp.photo`) : bureau = carte du prochain GP (accueil), soufflerie = bandeau Usine, garage = essais/qualifs/grille, muret = résultats. `voiture-3-4.webp` gardée comme référence pour une future 3D (Meshy).
 - Pistes : habillage façon retransmission (bandeau pilotes), piste qui sèche progressivement, 3D (Three.js) plus tard.
 
 ### B. Équilibrage (passe du 28/11 — banc de mesure jetable `mesure.ts`, supprimé)
