@@ -9,6 +9,7 @@ import type { Carriere, Projet } from "./state.ts";
 import { choisir, ecrire, entre, hasard, poster } from "./outils.ts";
 import { facteurFlop, facteurRD } from "./equipe.ts";
 import { bonusZone } from "./politique.ts";
+import { facteurSanctionATR } from "./enquetes.ts";
 
 export type Ambition = "petite" | "moyenne" | "majeure";
 export const AMBITIONS: Record<Ambition, { nom: string; semaines: number; cout: number; gain: [number, number]; flop: number; heures: number }> = {
@@ -171,7 +172,7 @@ export function semaineUsine(c: Carriere, f: number, rangs: Record<string, numbe
   }
   // soufflerie
   const rang = rangs[c.ecurie];
-  c.heures = Math.min(heuresMax(rang), c.heures + f * heuresParSemaine(rang));
+  c.heures = Math.min(heuresMax(rang), c.heures + f * heuresParSemaine(rang) * facteurSanctionATR(c, c.ecurie));
   semaineProduction(c, f, rang);
   partenariatsRivaux(c, f);
 
@@ -179,7 +180,7 @@ export function semaineUsine(c: Carriere, f: number, rangs: Record<string, numbe
   const meilleure = Math.max(...ECURIES.map((e) => perfEquipe(c, e.id).voiture));
   for (const e of ECURIES) {
     if (e.id === c.ecurie) continue;
-    const k = FACTEUR_TAILLE[ECONOMIE[e.id].taille] * facteurATR(rangs[e.id]) * (0.85 + noteRival(c, e.id, "dt") * 0.01);
+    const k = FACTEUR_TAILLE[ECONOMIE[e.id].taille] * facteurATR(rangs[e.id]) * (0.85 + noteRival(c, e.id, "dt") * 0.01) * facteurSanctionATR(c, e.id);
     // rattrapage : plus une écurie est distancée par la meilleure voiture, plus
     // elle développe vite (l'IA ne doit pas laisser filer un joueur qui pousse).
     const retard = Math.max(0, meilleure - perfEquipe(c, e.id).voiture);

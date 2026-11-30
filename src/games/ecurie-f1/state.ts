@@ -31,6 +31,7 @@ import { confianceInitiale, directeursInitiaux, directionApresCourse, directionF
 import { BASE } from "./monde.ts";
 import { argentApresCourse, argentFinDeSaison, finDeMois, repondreSponsor, semaineArgent, sponsorsInitiaux } from "./argent.ts";
 import { initEssais, lancerEssais, revelerCaches, type Essais } from "./brouillard.ts";
+import { enquetesApresCourse, enquetesFinDeSaison, initEnquetes, penalitePoints, repondreAudit, repondreDonnees, repondreFuite, type Enquetes } from "./enquetes.ts";
 import { initPolitique, politiqueApresCourse, politiqueFinDeSaison, repondreReclamation, repondreVote, type Politique } from "./politique.ts";
 
 export const CLE = "ecurie-f1:carriere";
@@ -194,6 +195,8 @@ export interface Carriere {
   essais?: Essais;
   // politique de la F1 (Commission, zones grises, réclamations, directives)
   politique?: Politique;
+  // enquêtes de la FIA (audit du plafond, espionnage)
+  enquetes?: Enquetes;
 }
 
 export interface Joueur {
@@ -279,6 +282,7 @@ export function nouvelleCarriere(ecurie: string, joueur: Joueur = JOUEUR_DEFAUT)
   sponsorsInitiaux(c, rangs[ecurie]);
   initEssais(c);
   initPolitique(c);
+  initEnquetes(c);
   messagesDeBienvenue(c);
   proposerGuide(c);
   return c;
@@ -351,6 +355,7 @@ export function charger(): Carriere | null {
         initEssais(c, encours, encours && c.resultats.length >= 3);
       }
       initPolitique(c);
+      initEnquetes(c);
       enregistrerIdentites(c);
       return c;
     }
@@ -475,6 +480,9 @@ export function agir(c: Carriere, idMessage: number, code: string): void {
   if (type === "retenir") m.fait = repondreRetenir(c, id, choix === "oui");
   if (type === "vote") repondreVote(c, id, choix === "oui");
   if (type === "reclam") m.fait = repondreReclamation(c, id, choix);
+  if (type === "audit") m.fait = repondreAudit(c, choix === "oui");
+  if (type === "donnees") m.fait = repondreDonnees(c, id, choix);
+  if (type === "fuite") m.fait = repondreFuite(c, id, choix === "oui");
   if (!m.fait) m.fait = m.actions?.find((a) => a.code === code)?.label ?? "fait";
   sauver(c);
 }
@@ -521,6 +529,7 @@ export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, re
   poster(c, "Débriefing", `${CALENDRIER[i].nom} : le bilan`, `${bilan}\nNous sommes P${rang} au championnat constructeurs avec ${points} points.${accidents ? "\nLes réparations après accident sont passées dans le budget." : ""}`);
   revelerCaches(c);
   politiqueApresCourse(c);
+  enquetesApresCourse(c);
   sauver(c);
 }
 
@@ -586,6 +595,7 @@ export function classementEcuries(c: Carriere): RangEcurie[] {
       x.points += l.points;
       if (l.position === 1) x.victoires++;
     }
+  for (const x of m.values()) x.points -= penalitePoints(c, x.ecurie);
   return [...m.values()].sort((a, b) => b.points - a.points || b.victoires - a.victoires);
 }
 
@@ -621,6 +631,7 @@ export function saisonSuivante(c: Carriere): void {
   const grandReglement = (c.annee + 1) % 4 === 2;
   const texteVoiture = nouvellesVoitures(c, grandReglement);
   const reglesNouvelles = politiqueFinDeSaison(c, grandReglement);
+  enquetesFinDeSaison(c);
   c.annee++;
   c.gpIndex = 0;
   c.resultats = [];

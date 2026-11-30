@@ -3,6 +3,7 @@
 // panneaux des pilotes, fil des événements) cinq fois par seconde.
 
 import { ATTRS, SPRINTS, CALENDRIER, ECURIES, ECURIE_PAR_ID, PIECES, PILOTE_PAR_ID, PROFILS, ROLES, type GrandPrix, type Piece, type Role } from "./data.ts";
+import { facteurSanctionATR, penalitePoints, resumeSanctions } from "./enquetes.ts";
 import { BONUS_ZONE, COMMISSIONS, DOMAINES, PROPOSITIONS, changerAudace, domaineAudace, niveauAudace, plafond, primeFOM, texteRelation } from "./politique.ts";
 import {
   GOMMES,
@@ -510,7 +511,7 @@ function vueUsine(c: Carriere): string {
       </section>
       <section class="panneau">
         <h3>Soufflerie et simulation</h3>
-        <p class="gros">${Math.floor(c.heures)} h <small>de soufflerie (max ${Math.floor(heuresMax(rang))} h)</small></p>
+        <p class="gros">${Math.floor(c.heures)} h <small>de soufflerie (max ${Math.floor(heuresMax(rang))} h)${facteurSanctionATR(c, c.ecurie) < 1 ? ` · sanction FIA : −${Math.round((1 - facteurSanctionATR(c, c.ecurie)) * 100)} % d'heures` : ""}</small></p>
         <p class="gros">${Math.floor(c.cfd ?? 0)} <small>unités de simulation numérique CFD (max ${Math.floor(cfdMax(rang))})</small></p>
         <p class="sous">Chaque semaine, la FIA nous donne ${ATR.toFixed(0)} h de soufflerie et ${cfdParSemaine(rang).toFixed(0)} unités CFD. Règle ATR : plus on est haut au championnat, moins on en a (P1 : 70 %, P11 : 120 %). Les pièces aéro consomment les deux, les pièces mécaniques seulement du CFD.</p>
       </section>
@@ -609,7 +610,7 @@ function vueClassements(c: Carriere): string {
     })
     .join("");
   const lignesEcuries = ecuries
-    .map((r, i) => `<tr class="${r.ecurie === c.ecurie ? "moi" : ""}"><td>${i + 1}</td><td><i class="trait" style="--eq:${eq(r.ecurie).couleur}"></i>${eq(r.ecurie).nom}</td><td>${r.victoires || ""}</td><td><b>${r.points}</b></td></tr>`)
+    .map((r, i) => `<tr class="${r.ecurie === c.ecurie ? "moi" : ""}"><td>${i + 1}</td><td><i class="trait" style="--eq:${eq(r.ecurie).couleur}"></i>${eq(r.ecurie).nom}</td><td>${r.victoires || ""}</td><td><b>${r.points}</b>${penalitePoints(c, r.ecurie) ? ` <small class="disc" title="points retirés par la FIA">(−${penalitePoints(c, r.ecurie)})</small>` : ""}</td></tr>`)
     .join("");
   const lignesCal = CALENDRIER.map((gp, i) => {
     const r = c.resultats[i];
@@ -958,6 +959,8 @@ function vuePolitique(c: Carriere): string {
     .sort((a, b) => b[1] - a[1])
     .map(([id, v]) => `<tr><td><i class="pastille-eq" style="background:${eq(id).couleur}"></i>${eq(id).nom}${p.dettes.includes(id) ? ` <small class="disc">(on leur doit un service)</small>` : ""}</td><td>${barre(v, -50, 50, v >= 8 ? "#2fbf71" : v > -8 ? "#d4d43a" : "#e8312f")}</td><td>${texteRelation(v)}</td></tr>`)
     .join("");
+  const sanctions = resumeSanctions(c);
+  const affaires = (c.enquetes?.historique ?? []).slice(0, 8).map((h) => `<li><b>${h.annee}</b> · ${h.texte}</li>`).join("");
   const histo = p.historique.slice(0, 12).map((h) => `<li><b>${h.annee}</b> · ${h.texte}</li>`).join("");
   return `
     <section class="panneau"><h3>Règlement en vigueur</h3>
@@ -976,7 +979,12 @@ function vuePolitique(c: Carriere): string {
       <table><tbody>${relations}</tbody></table>
       <p class="sous">Elles pèsent sur les votes et sur le risque de réclamations contre nous. On se souvient des votes, des réclamations et des services rendus.</p>
     </section>
-    <section class="panneau"><h3>Historique</h3>${histo ? `<ul>${histo}</ul>` : `<p class="vide">Rien pour l'instant.</p>`}</section>`;
+    <section class="panneau"><h3>Enquêtes et sanctions de la FIA</h3>
+      ${sanctions.length ? `<ul>${sanctions.map((s) => `<li>${s}</li>`).join("")}</ul>` : `<p class="vide">Aucune sanction en cours.</p>`}
+      ${affaires ? `<ul class="sous">${affaires}</ul>` : ""}
+      <p class="sous">Le plafond de chaque saison est audité l'hiver suivant : moins de 5 % de dépassement, c'est mineur (amende, soufflerie −10 %) ; au-delà, c'est majeur (amende lourde, soufflerie −20 %, points retirés).</p>
+    </section>
+    <section class="panneau"><h3>Historique</h3>${histo ?`<ul>${histo}</ul>` : `<p class="vide">Rien pour l'instant.</p>`}</section>`;
 }
 
 function paddock(c: Carriere): string {

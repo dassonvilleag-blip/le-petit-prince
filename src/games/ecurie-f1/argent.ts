@@ -4,6 +4,7 @@
 import { noteCommercial } from "./staff.ts";
 import { CALENDRIER, ECONOMIE, MARQUES } from "./data.ts";
 import { plafond, primeFOM } from "./politique.ts";
+import { ouvrirAudit } from "./enquetes.ts";
 import { COUT_ACADEMIE, salairePilotes, salairesStaff } from "./equipe.ts";
 import type { Carriere, ContratSponsor } from "./state.ts";
 import { ajouterJours, choisir, ecrire, entre, hasard, m$, poster } from "./outils.ts";
@@ -155,13 +156,8 @@ export function argentApresCourse(c: Carriere, podiums: number, accidents: numbe
 // ——— Fin de saison ———
 
 export function argentFinDeSaison(c: Carriere, rangFinal: number, points: number): void {
-  // contrôle du plafond
-  if (c.depensesPlafond > plafond(c)) {
-    const depassement = c.depensesPlafond - plafond(c);
-    const amende = depassement * 2;
-    ecrire(c, "Amende FIA (plafond budgétaire)", -amende, "Amende", false);
-    poster(c, "FIA", "Dépassement du plafond budgétaire", `L'écurie a dépensé ${m$(c.depensesPlafond)} pour un plafond de ${plafond(c)} M$. Amende : ${m$(amende)}.`, { important: true });
-  }
+  // contrôle du plafond : audit de la FIA pendant l'hiver, verdict au printemps (enquetes.ts)
+  ouvrirAudit(c, c.depensesPlafond);
   // sponsors en fin de contrat
   for (const s of [...c.sponsors]) {
     if (s.fin > c.annee) continue;

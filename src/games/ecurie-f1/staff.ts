@@ -8,6 +8,7 @@ import type { Carriere } from "./state.ts";
 import { NOTE_TAILLE, creerStaff, type Staff } from "./equipe.ts";
 import { PDG_COMMERCIAL, PREAVIS, STAFF_REEL } from "./monde.ts";
 import { ajouterJours, choisir, dateLongue, ecrire, entre, hasard, m$, poster } from "./outils.ts";
+import { arriveeAvecDonnees, departAvecDonnees } from "./enquetes.ts";
 
 const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x));
 const nomRole = (r: Role): string => ROLES.find((x) => x.id === r)!.nom;
@@ -108,6 +109,7 @@ export function semaineStaff(c: Carriere, f: number, rangs: Record<string, numbe
     if (ancien) ecrire(c, `Indemnité de départ : ${ancien.nom}`, -ancien.salaire * 0.5, "Salaires staff", true);
     const { arrivee: _a, depuis, ...s } = a;
     c.staff[a.role] = s;
+    arriveeAvecDonnees(c, s.nom, a.role, depuis);
     poster(c, "Ressources humaines", `${s.nom} prend ses fonctions`, `Fin du préavis : ${s.nom} (ex-${nomE(depuis)}) est désormais notre ${nomRole(a.role).toLowerCase()}.${ancien ? ` ${ancien.nom} quitte l'écurie.` : ""}`, { important: true });
   }
   // une écurie mieux classée tente de débaucher l'un des nôtres
@@ -151,5 +153,6 @@ export function repondreRetenir(c: Carriere, cle: string, oui: boolean): string 
   const adjoint = creerStaff(c, role, s.note - 3);
   c.staff[role] = adjoint;
   poster(c, "Paddock", `${s.nom} rejoint ${nomE(ecurie)}`, `${s.nom} quitte notre écurie pour ${nomE(ecurie)}. ${adjoint.nom}, son adjoint, prend le relais (note ${adjoint.note}/20).`);
+  departAvecDonnees(c, s.nom, role, ecurie);
   return oui ? `Il est parti quand même chez ${nomE(ecurie)}` : `Parti chez ${nomE(ecurie)}`;
 }
