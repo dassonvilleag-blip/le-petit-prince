@@ -37,6 +37,7 @@ import type { Telemetrie } from "./telemetrie.ts";
 import { radioApresCourse, repondreRefus } from "./radio.ts";
 import { appliquerPaddock, initPaddock, paddockFinDeSaison, type Paddock } from "./paddock.ts";
 import { genererDocumentaire, type Episode } from "./documentaire.ts";
+import { initRecords, recordsApresCourse, type Records } from "./records.ts";
 import { initMarche, marcheApresCourse, repondreTension, type Marche } from "./marche.ts";
 import { initPolitique, politiqueApresCourse, politiqueFinDeSaison, repondreReclamation, repondreVote, type Politique } from "./politique.ts";
 
@@ -212,6 +213,8 @@ export interface Carriere {
   telemetrie?: Telemetrie;
   // paddock vivant : rachats, motoristes, reconversions
   paddock?: Paddock;
+  // records de la F1 (base réelle, battables)
+  records?: Records;
 }
 
 export interface Joueur {
@@ -302,6 +305,7 @@ export function nouvelleCarriere(ecurie: string, joueur: Joueur = JOUEUR_DEFAUT)
   initMarche(c);
   initAlchimie(c);
   initPaddock(c);
+  initRecords(c);
   messagesDeBienvenue(c);
   proposerGuide(c);
   return c;
@@ -378,6 +382,7 @@ export function charger(): Carriere | null {
       initPolitique(c);
       initEnquetes(c);
       initAlchimie(c);
+      initRecords(c);
       enregistrerIdentites(c);
       return c;
     }
@@ -557,6 +562,7 @@ export function enregistrerCourse(c: Carriere, lignes: Ligne[], pole: string, re
   marcheApresCourse(c, lignes, rangsActuels(c));
   alchimieApresCourse(c, miens.map((l) => l.pilote));
   radioApresCourse(c, lignes);
+  recordsApresCourse(c);
   sauver(c);
 }
 

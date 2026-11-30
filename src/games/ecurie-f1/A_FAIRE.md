@@ -1,4 +1,4 @@
-# Écurie F1 : passation (état au 27/11/2026, après le brouillard de performance)
+# Écurie F1 : passation (état au 30/11/2026, toutes les idées « sensationnelles » faites)
 
 ## Contexte
 - Jeu de gestion d'écurie F1 « comme Football Manager », fait pour le beau-père de l'utilisateur (fan de F1). Jouable sur PC et téléphone.
@@ -7,7 +7,7 @@
   - site `https://dassonvilleag-blip.github.io/le-petit-prince/games/ecurie-f1/`.
 - Stack : Vite 6 + TypeScript strict, Canvas 2D, aucune dépendance à l'exécution.
 - Code dans `src/games/ecurie-f1/`, page dans `games/ecurie-f1/index.html`.
-- Tests : `npm test` (node --experimental-strip-types --test), 297 tests verts.
+- Tests : `npm test` (node --experimental-strip-types --test), 298 tests verts.
 - Build : `npm run build`.
 - Pour vérifier les types du jeu sans le bruit des autres jeux :
   `npx tsc --noEmit -p . | grep ecurie-f1 | grep -v /test/`
@@ -82,7 +82,9 @@
 - ✅ **Radio vivante** (fait le 30/11) : sim.ts (`radioVivante`, `radioArrivee`, refus de consigne selon `AttrCourse.caractere`, colère après arrêt raté / blocage / micro-management en fin de course), `radio.ts` (tempérament par pilote, `caractere` = tempérament + moral bas + n°2 + tension, feuilleton après une consigne refusée : sanctionner / défendre / fermer les yeux).
 - ✅ **Paddock vivant** (fait le 30/11) : `paddock.ts`. Les changements de la carrière (`c.paddock` : identités, profils, tailles) sont rejoués par-dessus data.ts/monde.ts via `appliquerPaddock(c)` (au chargement ; `appliquerPaddock()` sans argument restaure la base, appelé par `nouvelleCarriere` et l'écran de choix). Chaque hiver : 12 % rachat d'une écurie modeste (acheteurs fictifs, renommée, plus grande, +1,2 sur les pièces), 5 % annonce de départ d'un motoriste (≤ 2 clients, effectif 2 ans après, clients basculés), anciens pilotes de 33 ans et plus → `tpLibres` (30 %). Onglet Paddock : ex-nom, motoristes, chronique.
 - ✅ **Documentaire de fin de saison** (fait le 30/11) : `documentaire.ts` (`genererDocumentaire` : 7 épisodes max tirés des résultats, historiques politique/FIA, tension, chronique du paddock, confiance). Bouton 🎬 sur la carte de fin de saison, gardé dans `palmares[].doc` (bouton 🎬 dans Historique).
-9. **Records et Hall of Fame :** plus jeune vainqueur, séries, palmarès du joueur comparé aux légendes (Ron Dennis, Jean Todt).
+- ✅ **Records et Hall of Fame** (fait le 30/11) : `records.ts` (6 records réels de base : plus jeune vainqueur, victoires/poles/points en une saison, série, victoires d'une écurie ; battables, message à chaque nouveau détenteur) ; Hall of Fame des TP (Williams, Wolff, Dennis, Todt, Horner : titres pendant leur mandat) avec le joueur classé dedans. Onglet Classements › Historique.
+
+**La liste A est entièrement faite.** Pistes suivantes : équilibrage sur retours du beau-père (B), base de données (C), vérification visuelle dans un vrai navigateur des onglets Politique / Télémétrie / documentaire (jamais faite sur téléphone).
 
 ### B. Équilibrage (passe du 28/11 — banc de mesure jetable `mesure.ts`, supprimé)
 - ✅ **IA qui développe** : dans `semaineUsine`, base de dév rivale 0.075→0.09 + **rattrapage** (plus une écurie est distancée par la meilleure voiture, plus elle développe vite). En passif, les victoires se répartissent maintenant sur 3-5 écuries au lieu d'un dominateur solitaire.
