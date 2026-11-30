@@ -970,10 +970,16 @@ function seriesJeunes(c: Carriere): string {
 
 function vueTelemetrie(c: Carriere): string {
   const t = c.telemetrie!;
-  const couleurs = [eq(c.ecurie).couleur, eq(c.ecurie).lisere];
+  // 2e pilote : le liseré de l'écurie s'il se voit sur le fond sombre, sinon blanc (gris si la 1re couleur est déjà claire)
+  const lum = (h: string) => {
+    const n = parseInt(h.replace("#", ""), 16);
+    return (0.3 * ((n >> 16) & 255) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255;
+  };
+  const { couleur: c1, lisere } = eq(c.ecurie);
+  const couleurs = [c1, lum(lisere) > 0.35 && lisere.toLowerCase() !== c1.toLowerCase() ? lisere : lum(c1) > 0.8 ? "#9aa3b2" : "#f1f1f6"];
   const nous = mesPilotes(c);
   const couleur = (id: string) => (nous.includes(id) ? couleurs[t.traces.filter((p) => p.nous).findIndex((p) => p.id === id)] ?? couleurs[0] : "#888");
-  const usure = t.traces.filter((p) => p.nous).map((p) => `<li><b>${pil(p.id).code}</b> : ${p.arrets.length} arrêt${p.arrets.length > 1 ? "s" : ""}${p.arrets.length ? ` (tour${p.arrets.length > 1 ? "s" : ""} ${p.arrets.join(", ")})` : ""} · relais ${relais(p).map((r) => `${r.gomme} ${r.fin - r.debut + 1} t.`).join(" → ")}${p.abandon ? ` · abandon (${p.abandon})` : ""}</li>`).join("");
+  const usure = t.traces.filter((p) => p.nous).map((p) => `<li><b>${pil(p.id).code}</b><span>${p.arrets.length} arrêt${p.arrets.length > 1 ? "s" : ""}${p.arrets.length ? ` (tour${p.arrets.length > 1 ? "s" : ""} ${p.arrets.join(", ")})` : ""} · relais ${relais(p).map((r) => `${r.gomme} ${r.fin - r.debut + 1} t.`).join(" → ")}${p.abandon ? ` · abandon (${p.abandon})` : ""}</span></li>`).join("");
   return `<section class="panneau"><h3>Télémétrie <small>${t.gp} · temps au tour</small></h3>
       ${svgTelemetrie(t, couleur, (id) => pil(id).code)}
       <ul class="simple">${usure}</ul>
@@ -1033,7 +1039,7 @@ function paddock(c: Carriere): string {
     const dt = moi ? c.staff.dt?.nom : c.staffRivaux[e.id]?.dt?.nom;
     return `<tr class="${moi ? "moi" : ""}"><td><i class="pastille-eq" style="background:${e.couleur}"></i>${e.nom}${exNom(c, e.id) ? `<small class="disc">ex-${exNom(c, e.id)}</small>` : ""}</td>
       <td data-l="Patron">${p.patron}<small class="disc">${p.titrePatron}</small></td>
-      <td data-l="Team principal">${moi ? `${c.joueur.pays} <b>${c.joueur.nom}</b> (toi)` : tp}${p.pdg && p.pdg !== tp ? `<small class="disc">sous ${p.pdg}</small>` : ""}</td>
+      <td data-l="Team principal">${moi ? `${c.joueur.pays} <b>${c.joueur.nom}</b>${c.joueur.nom === "Toi" ? "" : " (toi)"}` : tp}${p.pdg && p.pdg !== tp ? `<small class="disc">sous ${p.pdg}</small>` : ""}</td>
       <td class="disc" data-l="Dir. technique">${dt ?? "—"}</td><td class="disc" data-l="Moteur">${e.moteur}</td></tr>`;
   }).join("");
   return `<table class="paddock"><thead><tr><th>Écurie</th><th>Patron</th><th>Team principal</th><th class="disc">Dir. technique</th><th class="disc">Moteur</th></tr></thead><tbody>${lignes}</tbody></table>
@@ -1043,7 +1049,14 @@ function paddock(c: Carriere): string {
 }
 
 function historique(c: Carriere): string {
-  const st = c.stats;
+  // Saison terminée mais pas encore close : ses titres comptent déjà à l'écran.
+  const finie = saisonFinie(c);
+  const st = {
+    ...c.stats,
+    saisons: c.stats.saisons + (finie ? 1 : 0),
+    titresPilotes: c.stats.titresPilotes + (finie && classementPilotes(c)[0]?.ecurie === c.ecurie ? 1 : 0),
+    titresConstructeurs: c.stats.titresConstructeurs + (finie && classementEcuries(c)[0]?.ecurie === c.ecurie ? 1 : 0),
+  };
   const saisons = c.palmares
     .map((s) => `<tr><td>${s.annee}</td><td>${pil(s.champion).pays} ${pil(s.champion).nom}</td><td class="disc">${eq(s.championEcurie).nom}</td><td>P${s.rangEcurie} · ${s.pointsEcurie} pts${s.doc ? ` <button class="btn-dev" data-doc="${s.annee}" title="Le documentaire">🎬</button>` : ""}</td></tr>`)
     .join("");
@@ -1052,8 +1065,8 @@ function historique(c: Carriere): string {
         .map(([n, v]) => `<div><b>${v}</b><small>${n}</small></div>`)
         .join("")}
     </div>
-    ${c.records ? `<h3 class="titre-serie">Records de la F1</h3><table><thead><tr><th>Record</th><th>Valeur</th><th>Détenteur</th></tr></thead><tbody>${Object.values(c.records.liste).map((r) => `<tr class="${r.annee >= 2026 ? "moi" : ""}"><td>${r.titre}</td><td><b>${r.valeur}</b> ${r.unite}</td><td>${r.detenteur} <small class="disc">${r.annee}</small></td></tr>`).join("")}</tbody></table>` : ""}
-    <h3 class="titre-serie">Hall of Fame des directeurs d'écurie</h3><table><thead><tr><th>#</th><th>Directeur</th><th>Constructeurs</th><th>Pilotes</th></tr></thead><tbody>${hallOfFame(c).map((l, i) => `<tr class="${l.moi ? "moi" : ""}"><td>${i + 1}</td><td>${l.nom} <small class="disc">${l.ecurie}, ${l.periode}</small></td><td><b>${l.constructeurs}</b></td><td>${l.pilotes}</td></tr>`).join("")}</tbody></table>
+    ${c.records ? `<h3 class="titre-serie">Records de la F1</h3><table class="records"><thead><tr><th>Record</th><th>Valeur</th><th>Détenteur</th></tr></thead><tbody>${Object.values(c.records.liste).map((r) => `<tr class="${r.annee >= 2026 ? "moi" : ""}"><td>${r.titre}</td><td><b>${r.valeur}</b> ${r.unite}</td><td>${r.detenteur} <small class="disc">${r.annee}</small></td></tr>`).join("")}</tbody></table>` : ""}
+    <h3 class="titre-serie">Hall of Fame des directeurs d'écurie</h3><table><thead><tr><th>#</th><th>Directeur</th><th>Constructeurs</th><th>Pilotes</th></tr></thead><tbody>${hallOfFame(c, st).map((l, i) => `<tr class="${l.moi ? "moi" : ""}"><td>${i + 1}</td><td>${l.nom} <small class="disc">${l.ecurie}, ${l.periode}</small></td><td><b>${l.constructeurs}</b></td><td>${l.pilotes}</td></tr>`).join("")}</tbody></table>
     <p class="sous">Titres remportés pendant leur mandat de team principal. Les records battus pendant ta carrière sont surlignés.</p>
     <h3 class="titre-serie">Palmarès</h3>
     <table><thead><tr><th>Année</th><th>Champion du monde</th><th class="disc">Constructeurs</th><th>Nous</th></tr></thead><tbody>${saisons || `<tr><td colspan="4" class="vide">Aucune saison terminée pour l'instant.</td></tr>`}</tbody></table>`;

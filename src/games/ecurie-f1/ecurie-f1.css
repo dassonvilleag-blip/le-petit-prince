@@ -336,6 +336,11 @@ th:first-child {
   width: 2.5em;
   text-align: center;
 }
+table.records td:first-child,
+table.records th:first-child {
+  width: auto;
+  text-align: left;
+}
 tr.moi td,
 td.moi {
   background: color-mix(in srgb, var(--eq) 22%, transparent);
@@ -844,6 +849,10 @@ tr.coupe td {
   display: grid;
   gap: 12px;
 }
+/* un tableau large défile dans son cadre au lieu d'élargir la page (téléphone) */
+.contenu > * {
+  min-width: 0;
+}
 .panneau {
   padding: 14px 16px;
   border-radius: 12px;
@@ -1147,6 +1156,7 @@ tr.coupe td {
 }
 .efforts {
   display: flex;
+  flex-wrap: wrap; /* la liste des réservistes peut être longue */
   gap: 6px;
 }
 .efforts button {
@@ -1594,6 +1604,13 @@ table.paddock tr.moi td {
   font-size: 0.8rem;
 }
 @media (max-width: 560px) {
+  /* sur téléphone, les cellules passent à la ligne plutôt que de sortir de l'écran */
+  td {
+    white-space: normal;
+  }
+  td:first-child {
+    white-space: nowrap;
+  }
   .onglets {
     flex-wrap: wrap;
   }
@@ -1618,6 +1635,7 @@ table.paddock tr.moi td {
     text-align: left;
   }
   table.paddock td:first-child {
+    width: auto;
     grid-column: 1 / -1;
     font-weight: 700;
   }
