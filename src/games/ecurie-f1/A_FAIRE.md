@@ -44,7 +44,7 @@
 - `jeunes.ts` : F2 et F3 simulées, super licence, recruteur et missions, potentiel flou, réserviste, absences et blessures, roulage des débutants en EL1.
 - `reglement.ts` : 4 moteurs par saison, pénalités de grille, permis à 12 points, suspensions.
 - `production.ts` : CFD et ATR, pièces de rechange, livraison des évolutions, partenariats techniques.
-- `usine.ts`, `argent.ts`, `equipe.ts`, `presse.ts` (~25 sujets sans redite), `guide.ts` (guide de démarrage en 7 messages).
+- `usine.ts`, `argent.ts`, `equipe.ts`, `presse.ts` (~25 sujets sans redite), `didacticiel.ts` (visite guidée proposée au début de la carrière, halo sur les vrais éléments de l'écran, chapitres bureau / presse / essais / qualifs / grille / course au premier passage, bouton ❓ pour le revoir ; `c.tuto`), `guide.ts` (ancien guide en 7 messages, gardé pour les carrières commencées avant).
 - `brouillard.ts` : le brouillard de performance. Biais de perception par écurie tirés d'une graine stable (rejouable), essais d'hiver à Bahreïn, rivaux qui cachent leur jeu, estimation qui converge vers la vérité en 4 courses. `perfEstimee` / `hierarchieEstimee` sont ce que l'accueil affiche ; `perfEquipe` reste la vérité.
 - `politique.ts` : la politique de la F1.
   - Commission F1 après les GP 4, 11 et 18 : proposition tirée de PROPOSITIONS (plafond ±10, primes resserrées/au mérite, rattrapage moteur, tests renforcés par domaine). Adoptée si FIA+F1 et 6 écuries sur 11 (8 si la FIA est réservée). Effet à la saison suivante (`enAttente` → `politiqueFinDeSaison`).
@@ -90,6 +90,7 @@
 Le joueur veut une course « comme F1 Manager ». Images générées par l'utilisateur avec Gemini (prompts : voiture vue du dessus blanche sur fond vert, textures, décors 16:9 ; sans logo ni texte), préparées par moi (détourage, WebP, textures rendues raccordables) dans `public/ecurie-f1/`.
 - ✅ Vue de course (`rendu-piste.ts`) : voiture blanche peinte en code aux couleurs de l'écurie (carrosserie = couleur, ailerons = liseré, suit les rachats du paddock), flancs des pneus à la couleur du composé, piste lissée (Catmull-Rom) texturée, vibreurs et bacs à graviers dans les virages détectés, pluie (bitume assombri + gerbes d'eau), 3 caméras (TV qui suit une voiture, hélico, circuit) + mini-carte ; clic sur le classement = suivre ce pilote. Vitesse « 🎥 Direct » (30 s/tour, par défaut) : au-delà, vue circuit forcée (×1 = 4 s/tour, trop rapide pour une caméra). Position latérale mise en scène (la sim ne la connaît pas).
 - ✅ Décors (`fond()` dans main.ts, classes `.bandeau.photo` / `.carte-gp.photo`) : bureau = carte du prochain GP (accueil), soufflerie = bandeau Usine, garage = essais/qualifs/grille, muret = résultats. `voiture-3-4.webp` gardée comme référence pour une future 3D (Meshy).
+- ✅ Didacticiel (`didacticiel.ts`) : proposé dès la création de la carrière (oui / non), remplace la proposition du guide par messages. Course en pause pendant le chapitre course. Vérifié en headless PC et téléphone (390 px).
 - Pistes : habillage façon retransmission (bandeau pilotes), piste qui sèche progressivement, 3D (Three.js) plus tard.
 
 ### B. Équilibrage (passe du 28/11 — banc de mesure jetable `mesure.ts`, supprimé)

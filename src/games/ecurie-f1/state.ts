@@ -10,7 +10,7 @@ import { repondreDemande, semaineDelegation, type Demande, type Tache } from "./
 import { accidentProduction, initProduction, nettoyerRetards } from "./production.ts";
 import { apresCourseMoteurs, changementsMoteur, nouvelleSaisonMoteurs, permisApresCourse, restaurerRivaux, type Unite } from "./reglement.ts";
 import { blessureApresAccident, composerSeries, finAbsence, finSaisonJeunes, initJeunes, mancheJeunes, rappelEL1, semaineJeunes, verifierAbsences, type Juniors, type Mission } from "./jeunes.ts";
-import { proposerGuide, repondreGuide, semaineGuide } from "./guide.ts";
+import { repondreGuide, semaineGuide } from "./guide.ts";
 import { heuresParSemaine, nouvellesVoitures, perfEquipe, perfPour, piecesInitiales, semaineUsine, type Ambition, type Installation } from "./usine.ts";
 import {
   attrsCourse,
@@ -162,7 +162,8 @@ export interface Carriere {
   alerteGarder?: boolean;
   annonce: "victoire" | "podium" | "points" | null; // promesse faite à la presse
   presseVues?: string[]; // sujets de presse récents (évite les redites)
-  guide?: number; // prochaine étape du guide de démarrage (-1 : fini ou refusé)
+  guide?: number; // ancien guide par messages (carrières commencées avant le didacticiel)
+  tuto?: { actif: boolean; vus: string[] }; // didacticiel : suivi ou non, chapitres déjà vus
   licencie: boolean;
   stats: Stats;
   // le monde
@@ -307,7 +308,6 @@ export function nouvelleCarriere(ecurie: string, joueur: Joueur = JOUEUR_DEFAUT)
   initPaddock(c);
   initRecords(c);
   messagesDeBienvenue(c);
-  proposerGuide(c);
   return c;
 }
 
