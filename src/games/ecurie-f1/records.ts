@@ -99,13 +99,13 @@ export const LEGENDES: Legende[] = [
   { nom: "Christian Horner", ecurie: "Red Bull", periode: "2005-2025", constructeurs: 6, pilotes: 8 },
 ];
 
-export function hallOfFame(c: Carriere): { nom: string; ecurie: string; periode: string; constructeurs: number; pilotes: number; moi: boolean }[] {
+export function hallOfFame(c: Carriere, st: { saisons: number; titresConstructeurs: number; titresPilotes: number } = c.stats): { nom: string; ecurie: string; periode: string; constructeurs: number; pilotes: number; moi: boolean }[] {
   const moi = {
     nom: c.joueur.nom && c.joueur.nom !== "Toi" ? c.joueur.nom : "Toi",
     ecurie: "ta carrière",
     periode: `depuis ${c.annee - c.stats.saisons}`,
-    constructeurs: c.stats.titresConstructeurs,
-    pilotes: c.stats.titresPilotes,
+    constructeurs: st.titresConstructeurs,
+    pilotes: st.titresPilotes,
     moi: true,
   };
   return [...LEGENDES.map((l) => ({ ...l, moi: false })), moi].sort((a, b) => b.constructeurs - a.constructeurs || b.pilotes - a.pilotes || Number(b.moi) - Number(a.moi));

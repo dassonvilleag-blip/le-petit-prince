@@ -145,7 +145,7 @@ export function svgTelemetrie(t: Telemetrie, couleur: (id: string) => string, co
     .map((v) => `<text x="${m.g - 6}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".7">${virg(v, 1)}</text>`)
     .join("");
   const tours = [1, Math.round(n / 2), n].map((i) => `<text x="${x(i - 1)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".7">T${i}</text>`).join("");
-  const legende = t.traces.map((p, k) => `<span><i style="background:${p.nous ? couleur(p.id) : "#888"}${k === 1 && p.nous ? ";opacity:.6" : ""}"></i>${code(p.id)}${p.nous ? "" : " (vainqueur)"}</span>`).join("");
+  const legende = t.traces.map((p) => `<span><i style="background:${p.nous ? couleur(p.id) : "#888"}"></i>${code(p.id)}${p.nous ? "" : " (vainqueur)"}</span>`).join("");
   return `<svg viewBox="0 0 ${L} ${H}" class="telemetrie" role="img" aria-label="Temps au tour">${bandes}${graduations}${tours}${lignes}</svg>
     <p class="legende-telem">${legende}<span><i style="background:#f5a623;opacity:.4"></i>neutralisation</span><span>● arrêt</span><span>plus haut = plus rapide</span></p>`;
 }
