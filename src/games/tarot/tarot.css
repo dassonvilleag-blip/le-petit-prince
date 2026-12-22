@@ -356,17 +356,24 @@ button {
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
+/* dos des cartes : treillis doré sur bordeaux */
 .dos {
   width: 1.7rem;
-  height: 2.3rem;
-  border-radius: 4px;
+  height: 2.4rem;
+  border-radius: 5px;
   border: 2px solid var(--creme);
-  background: repeating-linear-gradient(45deg, #7a2a2a 0 4px, #93403a 4px 8px);
+  background:
+    repeating-linear-gradient(45deg, transparent 0 4px, rgba(242, 196, 90, 0.35) 4px 5px),
+    repeating-linear-gradient(-45deg, transparent 0 4px, rgba(242, 196, 90, 0.35) 4px 5px),
+    linear-gradient(160deg, #8e2f2a, #5e1b1a);
   display: grid;
   place-items: center;
   font-size: 0.72rem;
   font-weight: 800;
-  box-shadow: 3px 2px 0 rgba(0, 0, 0, 0.25);
+  box-shadow:
+    inset 0 0 0 2px #5e1b1a,
+    inset 0 0 0 3px rgba(242, 196, 90, 0.6),
+    3px 2px 0 rgba(0, 0, 0, 0.25);
 }
 
 .dos span {
@@ -417,74 +424,68 @@ button {
 
 /* ─── centre : pli et chien ───────────────────────────────────────────── */
 
+/* le centre couvre tout le tapis : chaque carte se pose en --x / --y, juste
+   devant le siège qui la joue (posé par main.ts) */
 .centre {
+  --devant-cote: calc(8.6rem + var(--cw) / 2);
+  --devant-haut: calc(8.4rem + var(--ch) / 2);
+  --devant-bas: calc(3rem + var(--ch) / 2);
   position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(var(--cw) * 4.4);
-  height: calc(var(--ch) * 2.05);
-  transform: translate(-50%, -54%);
+  inset: 0;
   z-index: 1;
 }
 
-.au-pli {
+/* .carte (plus bas) remettrait position: relative : on double la classe */
+.carte.au-pli {
   position: absolute;
-  animation: pose 0.22s ease-out;
+  left: var(--x);
+  top: var(--y);
+  translate: -50% -50%;
+  rotate: var(--rot);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.7) inset,
+    0 6px 14px rgba(0, 0, 0, 0.4);
 }
 
-.pli-bas {
-  bottom: 0;
-  left: 50%;
-  translate: -50% 0;
-}
-
-.pli-haut {
-  top: 0;
-  left: 50%;
-  translate: -50% 0;
-}
-
-.pli-gauche {
-  left: 0;
-  top: 50%;
-  translate: 0 -50%;
-}
-
-.pli-droite {
-  right: 0;
-  top: 50%;
-  translate: 0 -50%;
-}
-
-.pli-haut-gauche {
-  top: 0;
-  left: 22%;
-  translate: -50% 0;
-}
-
-.pli-haut-droite {
-  top: 0;
-  left: 78%;
-  translate: -50% 0;
+/* la carte tombe devant celui qui la joue */
+.au-pli.arrive {
+  animation: pose 0.3s cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 
 @keyframes pose {
   from {
     opacity: 0;
-    scale: 1.25;
+    scale: 1.5;
+    rotate: calc(var(--rot) * 5);
   }
 }
 
 .au-pli.gagnante {
+  z-index: 5;
   box-shadow:
     0 0 0 3px var(--or),
-    0 6px 16px rgba(0, 0, 0, 0.4);
+    0 0 18px rgba(242, 196, 90, 0.55),
+    0 8px 18px rgba(0, 0, 0, 0.45);
+}
+
+/* puis le pli part vers celui qui l'a remporté */
+.au-pli.ramassee {
+  animation: ramasse 0.38s ease-in forwards;
+}
+
+@keyframes ramasse {
+  to {
+    opacity: 0;
+    scale: 0.6;
+    left: var(--gx);
+    top: var(--gy);
+  }
 }
 
 .chien {
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: 55%;
   transform: translate(-50%, -50%);
   width: max-content;
   max-width: 92vw;
@@ -526,6 +527,27 @@ button {
   z-index: 3;
 }
 
+/* hors chien, le milieu du tapis est libre : le message y va plutôt que sur ma carte */
+.centre:not(:has(.chien)) + .message {
+  top: 58%;
+  bottom: auto;
+  translate: 0 -50%;
+}
+
+/* pendant un pli, la bulle des sièges du haut passe à côté pour ne pas cacher leur carte */
+#sieges:has(+ .centre .au-pli) [class*="pos-haut"] .bulle {
+  position: absolute;
+  top: 0.2rem;
+  left: calc(100% - 1rem);
+  margin: 0;
+  width: max-content;
+}
+
+#sieges:has(+ .centre .au-pli) .pos-haut-droite .bulle {
+  left: auto;
+  right: calc(100% - 1rem);
+}
+
 /* ─── cartes ──────────────────────────────────────────────────────────── */
 
 .carte {
@@ -534,7 +556,7 @@ button {
   width: var(--cw);
   height: calc(var(--cw) * 1.55);
   border-radius: calc(var(--cw) * 0.1);
-  background: linear-gradient(160deg, #fffdf7 0%, var(--creme) 100%);
+  background: linear-gradient(160deg, #fffdf8 0%, var(--creme) 100%);
   color: var(--noir);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.7) inset,
@@ -545,6 +567,17 @@ button {
   font-weight: 800;
 }
 
+/* filet imprimé juste à l'intérieur du bord */
+.carte::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--cw) * 0.035);
+  border-radius: calc(var(--cw) * 0.07);
+  border: 1px solid currentColor;
+  opacity: 0.18;
+  pointer-events: none;
+}
+
 .carte.coeur,
 .carte.carreau {
   color: var(--rouge);
@@ -552,48 +585,110 @@ button {
 
 .carte .coin {
   position: absolute;
-  top: 3%;
-  left: 7%;
+  top: 3.5%;
+  left: 5%;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: center;
-  line-height: 0.95;
-  font-size: calc(var(--cw) * 0.24);
+  line-height: 0.9;
+  font-size: calc(var(--cw) * 0.23);
+  letter-spacing: -0.07em;
+}
+
+.carte .coin b {
+  font-weight: 800;
 }
 
 .carte .coin i {
   font-style: normal;
-  font-size: 0.85em;
+  font-size: 0.76em;
+  letter-spacing: 0;
+  margin-top: 0.1em;
 }
 
 .carte .coin-bas {
   top: auto;
   left: auto;
-  bottom: 3%;
-  right: 7%;
+  bottom: 3.5%;
+  right: 5%;
   transform: rotate(180deg);
 }
 
-.carte .milieu {
+/* cartes basses : les points, tête en bas dans la moitié inférieure */
+.carte .points {
   position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  justify-items: center;
+  inset: 22% 34%;
+}
+
+.carte .points i {
+  position: absolute;
+  translate: -50% -50%;
+  font-style: normal;
+  font-size: calc(var(--cw) * 0.21);
   line-height: 1;
 }
 
-.carte .milieu i {
+.carte .points i.renverse {
+  rotate: 180deg;
+}
+
+.carte.dense .points i {
+  font-size: calc(var(--cw) * 0.18);
+}
+
+.carte.as .points i {
+  font-size: calc(var(--cw) * 0.62);
+}
+
+/* têtes : un médaillon teinté de la couleur, avec sa silhouette */
+.carte .portrait {
+  position: absolute;
+  inset: 11% 25%;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+  align-items: center;
+  padding: 8% 0 10%;
+  border-radius: calc(var(--cw) * 0.06);
+  box-shadow:
+    0 0 0 1px currentColor,
+    0 0 0 calc(var(--cw) * 0.025) #fffaf0,
+    0 0 0 calc(var(--cw) * 0.04) color-mix(in srgb, currentColor 35%, transparent);
+}
+
+.carte.coeur .portrait,
+.carte.carreau .portrait {
+  background:
+    radial-gradient(circle at 50% 36%, rgba(255, 255, 255, 0.9) 0 22%, transparent 62%),
+    linear-gradient(180deg, #fdf1ea 0%, #f2cfbf 100%);
+}
+
+.carte.pique .portrait,
+.carte.trefle .portrait {
+  background:
+    radial-gradient(circle at 50% 36%, rgba(255, 255, 255, 0.9) 0 22%, transparent 62%),
+    linear-gradient(180deg, #eff2f6 0%, #d0d8e3 100%);
+}
+
+.carte .portrait svg {
+  width: 112%;
+  fill: currentColor;
+  filter: drop-shadow(0 calc(var(--cw) * 0.015) 0 rgba(0, 0, 0, 0.2));
+}
+
+.carte .portrait i {
   font-style: normal;
-  font-size: calc(var(--cw) * 0.5);
+  font-size: calc(var(--cw) * 0.2);
+  line-height: 1;
 }
 
-.carte.tete .milieu b {
-  font-size: calc(var(--cw) * 0.42);
+.carte .portrait .or {
+  fill: #e2a93b;
 }
 
-.carte.tete .milieu i {
-  font-size: calc(var(--cw) * 0.28);
+.carte .portrait .oeil {
+  fill: #fffaf0;
 }
 
 .carte.atout {
@@ -604,8 +699,8 @@ button {
   border-color: rgba(43, 74, 139, 0.45);
 }
 
-/* vignette de ciel : couleurs et position de l'astre posées par main.ts */
-.carte.atout .vignette {
+/* vignette de ciel des atouts et de l'Excuse : couleurs et astre posés par main.ts */
+.carte .vignette {
   position: absolute;
   inset: 21% 10%;
   display: grid;
@@ -619,7 +714,7 @@ button {
     0 0 0 calc(var(--cw) * 0.045) rgba(43, 74, 139, 0.35);
 }
 
-.carte.atout .vignette.nuit::before {
+.carte .vignette.nuit::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -634,7 +729,7 @@ button {
 }
 
 /* collines en ombre chinoise, devant l'astre */
-.carte.atout .vignette::after {
+.carte .vignette::after {
   content: "";
   position: absolute;
   inset: auto 0 0;
@@ -645,7 +740,7 @@ button {
     radial-gradient(80% 85% at 88% 100%, color-mix(in srgb, var(--colline) 70%, var(--ciel-bas)) 0 70%, transparent 71%);
 }
 
-.carte.atout .astre {
+.carte .astre {
   position: absolute;
   left: var(--ax);
   top: var(--ay);
@@ -657,14 +752,14 @@ button {
   box-shadow: 0 0 calc(var(--cw) * 0.12) rgba(255, 205, 90, 0.85);
 }
 
-.carte.atout .astre.lune {
+.carte .astre.lune {
   width: calc(var(--cw) * 0.15);
   background: none;
   box-shadow: calc(var(--cw) * 0.045) calc(var(--cw) * -0.02) 0 0 #f5ebc4;
   filter: drop-shadow(0 0 calc(var(--cw) * 0.04) rgba(245, 235, 196, 0.7));
 }
 
-.carte.atout .vignette b {
+.carte .vignette b {
   position: relative;
   z-index: 2;
   margin-bottom: 12%;
@@ -676,12 +771,14 @@ button {
   text-shadow: 0 calc(var(--cw) * 0.02) calc(var(--cw) * 0.06) rgba(10, 20, 50, 0.5);
 }
 
-/* le Petit et le 21 : cadre doré */
-.carte.atout.bout {
+/* les trois bouts : cadre doré */
+.carte.atout.bout,
+.carte.excuse {
   border-color: #c99a3a;
 }
 
-.carte.atout.bout .vignette {
+.carte.atout.bout .vignette,
+.carte.excuse .vignette {
   box-shadow:
     0 0 0 1px #9a6a12,
     0 0 0 calc(var(--cw) * 0.03) #fff3c9,
@@ -693,21 +790,21 @@ button {
   color: #9a6a12;
 }
 
+/* l'Excuse : une étoile filante dans la nuit, hors de la course du jour */
 .carte.excuse {
-  background:
-    radial-gradient(circle at 50% 45%, rgba(242, 196, 90, 0.4) 0 30%, transparent 31%),
-    linear-gradient(160deg, #fffdf7 0%, #efe7d4 100%);
-  color: #8a5a10;
+  --ciel-haut: #160f3d;
+  --ciel-bas: #4b2f7c;
+  --colline: #120d2e;
+  background: linear-gradient(160deg, #fffdf7 0%, #efe7d4 100%);
+  color: #9a6a12;
 }
 
-.carte.excuse .milieu b {
+.carte.excuse .vignette b {
+  margin-bottom: 18%;
+  color: var(--or);
   font-size: calc(var(--cw) * 0.5);
-}
-
-.carte.excuse .milieu small {
-  font-family: "Nunito", sans-serif;
-  font-size: calc(var(--cw) * 0.16);
-  letter-spacing: 0.05em;
+  -webkit-text-stroke: calc(var(--cw) * 0.025) #6b4510;
+  text-shadow: 0 0 calc(var(--cw) * 0.12) rgba(242, 196, 90, 0.8);
 }
 
 /* ─── ma main ─────────────────────────────────────────────────────────── */
@@ -787,6 +884,10 @@ button {
 .ma-main .carte.selectionnable:hover {
   transform: translateY(-10px);
   z-index: 2;
+}
+
+.ma-main.serree .vignette b {
+  opacity: 0;
 }
 
 .ma-main .carte.interdite {
@@ -1000,6 +1101,14 @@ button {
     right: 0.1rem;
   }
 
+  /* le tapis a de la place en hauteur : le pli s'affiche plus grand que la main */
+  .centre {
+    --cw: 56px;
+    --ch: calc(56px * 1.55);
+    --devant-cote: calc(5.6rem + var(--cw) / 2);
+    --devant-haut: calc(5.6rem + var(--ch) / 2);
+  }
+
   .tapis {
     margin: 0.4rem;
     border-width: 7px;
@@ -1008,5 +1117,13 @@ button {
 
   .message {
     font-size: 0.8rem;
+  }
+
+  .centre:not(:has(.chien)) + .message {
+    top: 67%;
+  }
+
+  #sieges:has(+ .centre .au-pli) [class*="pos-haut"] .bulle {
+    max-width: 4rem;
   }
 }

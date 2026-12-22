@@ -74,6 +74,16 @@ const POSITIONS: Record<number, string[]> = {
   5: ["bas", "droite", "haut-droite", "haut-gauche", "gauche"],
 };
 
+/** où chaque siège pose sa carte : juste devant lui, [x, y] sur le tapis (marges --devant-* dans le css) */
+const POSES: Record<string, [string, string]> = {
+  bas: ["50%", "calc(100% - var(--devant-bas))"],
+  droite: ["calc(100% - var(--devant-cote))", "50%"],
+  haut: ["50%", "var(--devant-haut)"],
+  "haut-droite": ["76%", "var(--devant-haut)"],
+  "haut-gauche": ["24%", "var(--devant-haut)"],
+  gauche: ["var(--devant-cote)", "50%"],
+};
+
 const AIDE_NIVEAUX: Record<Niveau, string> = {
   facile: "Ils jouent au feeling et oublient ce qui est tombé.",
   moyen: "Ils comptent les atouts, chargent leur partenaire et protègent le Petit.",
@@ -121,6 +131,10 @@ let d: Donne | null = null;
 let bulles: string[] = [];
 /** pli complet affiché un instant avant d'être ramassé */
 let pliAffiche: PliJoue | null = null;
+/** le pli affiché part vers celui qui l'a remporté */
+let ramasse = false;
+/** cartes déjà posées sur le tapis : seule la nouvelle joue son animation d'arrivée */
+const posees = new Set<Carte>();
 let dernierPli: PliJoue | null = null;
 /** le chien est étalé au centre */
 let chienAuCentre = false;
@@ -226,25 +240,67 @@ function vignetteAtout(r: number): string {
   );
 }
 
+// Points des cartes basses, en % de la zone centrale : [x, y]. Ceux de la
+// moitié basse sont tête en bas, comme sur un vrai jeu.
+const POINTS: [number, number][][] = [
+  [],
+  [[50, 50]],
+  [[50, 0], [50, 100]],
+  [[50, 0], [50, 50], [50, 100]],
+  [[0, 0], [100, 0], [0, 100], [100, 100]],
+  [[0, 0], [100, 0], [50, 50], [0, 100], [100, 100]],
+  [[0, 0], [100, 0], [0, 50], [100, 50], [0, 100], [100, 100]],
+  [[0, 0], [100, 0], [50, 25], [0, 50], [100, 50], [0, 100], [100, 100]],
+  [[0, 0], [100, 0], [50, 25], [0, 50], [100, 50], [50, 75], [0, 100], [100, 100]],
+  [[0, 0], [100, 0], [0, 33.3], [100, 33.3], [50, 50], [0, 66.7], [100, 66.7], [0, 100], [100, 100]],
+  [[0, 0], [100, 0], [50, 16.7], [0, 33.3], [100, 33.3], [0, 66.7], [100, 66.7], [50, 83.3], [0, 100], [100, 100]],
+];
+
+// Silhouettes des têtes (viewBox 24 × 24) : la couleur de la carte en
+// currentColor, les dorures en classe « or ».
+const FIGURES: Record<string, string> = {
+  V:
+    `<path d="M4 17C4 11.5 8 9 12.5 9S20 11.5 20 15c0 1-1 2-2 2Z"/>` +
+    `<path d="M3 17.2h18c0 1.6-1.5 2.6-3 2.6H6c-1.5 0-3-1-3-2.6Z"/>` +
+    `<path class="or" d="M14 9.6C15 5.5 18.5 3 22 2.5c-1.5 2.5-3.5 5.5-6.5 8Z"/>`,
+  C:
+    `<path d="M7 21h11.5c0-6-1-11.5-5-14.5L13 3.5l-2 2.1C8.5 6 6.4 8.4 5.2 11.6c-.3.8.2 1.6 1 1.4l2.4-.7c1-.3 2 .3 2.3 1.1C9 15.4 7.4 17.8 7 21Z"/>` +
+    `<circle class="oeil" cx="11.3" cy="8.8" r=".9"/>` +
+    `<path class="or" d="M13 3.5l-2 2.1 1.3.5Z"/>`,
+  D:
+    `<path d="M4 19c0-6 3-9 5.5-6.5C10 8.5 14 8.5 14.5 12.5 17 10 20 13 20 19Z"/>` +
+    `<rect x="4" y="19.6" width="16" height="2.4" rx="1"/>` +
+    `<circle class="or" cx="12" cy="7.2" r="1.7"/><circle class="or" cx="7.4" cy="11" r="1"/><circle class="or" cx="16.6" cy="11" r="1"/>`,
+  R:
+    `<path d="M3 19 4.5 8 9 12l3-7 3 7 4.5-4L21 19Z"/>` +
+    `<rect x="3" y="19.6" width="18" height="2.4" rx="1"/>` +
+    `<circle class="or" cx="4.5" cy="7.2" r="1.4"/><circle class="or" cx="12" cy="4.4" r="1.6"/><circle class="or" cx="19.5" cy="7.2" r="1.4"/>`,
+};
+
 function carteEl(c: Carte): HTMLElement {
   const el = document.createElement("div");
   el.dataset.carte = String(c);
   const lib = libelleCourt(c);
   if (c === EXCUSE) {
     el.className = "carte excuse";
-    el.innerHTML = `<span class="coin">★</span><span class="milieu"><b>★</b><small>Excuse</small></span>`;
+    el.innerHTML =
+      `<span class="coin">★</span>` +
+      `<span class="vignette nuit"><b>★</b></span>` +
+      `<span class="coin coin-bas">★</span>`;
   } else if (estAtout(c)) {
     el.className = `carte atout${estBout(c) ? " bout" : ""}`;
     el.innerHTML = `<span class="coin">${lib}</span>${vignetteAtout(rang(c))}<span class="coin coin-bas">${lib}</span>`;
   } else {
     const coul = couleur(c);
     const sym = SYMBOLES[coul];
-    const tete = /[VCDR]/.test(lib);
-    el.className = `carte ${CLASSES_COULEURS[coul]}${tete ? " tete" : ""}`;
-    el.innerHTML =
-      `<span class="coin">${lib}<i>${sym}</i></span>` +
-      `<span class="milieu">${tete ? `<b>${lib}</b>` : ""}<i>${sym}</i></span>` +
-      `<span class="coin coin-bas">${lib}<i>${sym}</i></span>`;
+    const r = rang(c);
+    const coin = `<b>${lib}</b><i>${sym}</i>`;
+    el.className = `carte ${CLASSES_COULEURS[coul]}${r > 10 ? " tete" : r === 1 ? " as" : r >= 9 ? " dense" : ""}`;
+    const centre =
+      r > 10
+        ? `<span class="portrait"><svg viewBox="0 0 24 24" aria-hidden="true">${FIGURES[lib]}</svg><i>${sym}</i></span>`
+        : `<span class="points">${POINTS[r].map(([x, y]) => `<i style="left:${x}%;top:${y}%"${y > 50 ? ' class="renverse"' : ""}>${sym}</i>`).join("")}</span>`;
+    el.innerHTML = `<span class="coin">${coin}</span>${centre}<span class="coin coin-bas">${coin}</span>`;
   }
   el.title = nomCarte(c);
   return el;
@@ -320,11 +376,25 @@ function rendreCentre(): void {
     return;
   }
   const pli = pliAffiche ?? d.pli;
-  const pos = POSITIONS[d.n];
+  if (pli.cartes.length === 0) posees.clear();
+  const poses = POSITIONS[d.n].map((p) => POSES[p]);
   pli.cartes.forEach((c, i) => {
     const el = carteEl(c);
-    el.classList.add("au-pli", `pli-${pos[pli.joueurs[i]]}`);
+    const [x, y] = poses[pli.joueurs[i]];
+    // un léger biais propre à chaque carte, pour un pli posé à la main
+    el.style.cssText = `--x:${x};--y:${y};--rot:${((c * 37) % 9) - 4}deg`;
+    el.classList.add("au-pli");
+    if (!posees.has(c)) {
+      posees.add(c);
+      el.classList.add("arrive");
+    }
     if (pliAffiche && pliAffiche.joueurs[i] === pliAffiche.gagnant) el.classList.add("gagnante");
+    if (pliAffiche && ramasse) {
+      const [gx, gy] = poses[pliAffiche.gagnant];
+      el.style.setProperty("--gx", gx);
+      el.style.setProperty("--gy", gy);
+      el.classList.add("ramassee");
+    }
     elCentre.append(el);
   });
 }
@@ -434,6 +504,8 @@ function ajusterChevauchement(): void {
   const dispo = elMain.clientWidth - 16;
   const marge = Math.min(4, (dispo - cartes.length * largeurCarte) / (cartes.length - 1));
   cartes.forEach((el, i) => (el.style.marginLeft = i === 0 ? "0" : `${marge}px`));
+  // main très serrée : le gros chiffre des atouts serait coupé, on ne garde que les coins
+  elMain.classList.toggle("serree", marge < -largeurCarte * 0.45);
 }
 
 function clicCarte(c: Carte): void {
@@ -584,6 +656,10 @@ async function jouerDonne(): Promise<void> {
       pliAffiche = fini;
       rendre();
       await pause(1200);
+      ramasse = true;
+      rendre();
+      await pause(380);
+      ramasse = false;
       pliAffiche = null;
       dernierPli = fini;
       if (partie.plis.length === 1) bulles = bulles.map(() => "");
